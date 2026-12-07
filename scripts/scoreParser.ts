@@ -15,16 +15,30 @@
 // turned into pieces by lib/labelParser/fromMlKit.ts here, so a change there counts too.
 // The scorer check at the top always uses PaddleOCR's text (p2b_ocr_raw.json), the
 // text the capstone was scored on: it proves the scorer still matches the notebook.
+//
+// Since 1.4.0 it also compares with the previous parser version, from its saved results
+// (parser-data/results_<version>.csv), and shows how the shelf price was checked
+// against unit price x pack size, with the CONFIDENT WRONG list: wrong prices the
+// check said were confirmed. The target there is 0.
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { extractFromOcr, type OcrPiece, type ParsedLabel } from '../lib/labelParser/extractFromOcr';
 import { mlKitToOcr, type MlText } from '../lib/labelParser/fromMlKit';
-import { PARSER_VERSION, parseLabel, type PhotoFrame } from '../lib/labelParser/parseLabel';
+import { PARSER_VERSION, parseLabel, type ParseResult, type PhotoFrame } from '../lib/labelParser/parseLabel';
 import { readCsv } from './csv';
 import { fieldMatch } from './frozenScorer';
 
 const DATA = join(process.cwd(), 'parser-data');
+
+// The version to compare with, from parser-data/results_<version>.csv
+const PREVIOUS_VERSION = '1.3.1';
+
+// Labels left out of the app scores (never out of the scorer check), with the reason.
+// ground_truth.csv itself is not changed.
+const EXCLUDED: Record<string, string> = {
+  'Lidl_026.jpg': 'plums sold loose by the kg: the shelf price is a price per kg, and the app does not handle weighed items yet',
+};
 
 const ALL_FIELDS = [
   'standard_price', 'clubcard_price', 'has_clubcard_price', 'deal_type', 'deal_qty',
@@ -55,7 +69,7 @@ function loadMlKit(): { ocr: Record<string, OcrPiece[]>; frames: Record<string, 
 }
 const { ocr, frames } = MLKIT ? loadMlKit() : { ocr: paddleOcr, frames: {} as Record<string, PhotoFrame> };
 const capstoneTruth = readCsv(join(DATA, 'ground_truth_capstone.csv')); // frozen, never edited
-const truth = readCsv(join(DATA, 'ground_truth.csv'));                  // app copy, see ground_truth_changes.md
+const truth = readCsv(join(DATA, 'ground_truth.csv')).filter((r) => !(r.image_filename in EXCLUDED)); // app copy, see ground_truth_changes.md
 
 type Scored = { gt: Record<string, string>; res: Record<string, unknown>; ok: Record<string, boolean> };
 
@@ -85,11 +99,13 @@ const allFields = (rows: Scored[]) =>
 const holdout = check.filter((r) => r.gt.dev_set.toUpperCase() !== 'TRUE');
 console.log('Scorer check, capstone baseline (should be 85.9% and 85.4%)');
 console.log(`  all 207 labels: ${allFields(check).toFixed(1)}%    181 holdout: ${allFields(holdout).toFixed(1)}%\n`);
+for (const [label, reason] of Object.entries(EXCLUDED)) console.log(`Left out of the app scores: ${label}, ${reason}`);
+console.log('');
 
 // ---- 2. Baseline → app parser, per store ----
 const before = score(truth, baselineParse);
 const after = score(truth, appParse);
-console.log(`App parser ${PARSER_VERSION} compared with the capstone baseline, both on ${SOURCE}'s text (all 207 labels)\n`);
+console.log(`App parser ${PARSER_VERSION} compared with the capstone baseline, both on ${SOURCE}'s text (${truth.length} labels)\n`);
 console.log('Store       Labels   Price          Club price*     Deal**          Whole label');
 const stores = [...new Set(truth.map((r) => r.store))].sort();
 for (const store of [...stores, 'ALL']) {
@@ -112,11 +128,62 @@ console.log('\n*  only labels that have a club price   ** only labels that have 
 // obvious to the shopper, a wrong number has to be spotted.
 const outcome = (rows: Scored[]) => {
   const right = rows.filter((r) => r.ok.standard_price).length;
-  const blank = rows.filter((r) => !r.ok.standard_price && (r.res.standard_price ?? null) === null).length;
+  const blank = rows.filter((r) => !r.ok.standard_price && (r.res.standard_price ?? '') === '').length;
   return `${right} right, ${blank} left blank, ${rows.length - right - blank} wrong number`;
 };
 console.log(`\nShelf price, baseline:   ${outcome(before)}`);
 console.log(`Shelf price, app parser: ${outcome(after)}`);
+
+// ---- 2b. Previous version → this one, from its saved results ----
+const previousFile = join(DATA, `results_${PREVIOUS_VERSION}.csv`);
+if (existsSync(previousFile)) {
+  const saved = new Map(
+    readCsv(previousFile).filter((r) => r.ocr === (MLKIT ? 'mlkit' : 'paddle')).map((r) => [r.image_filename, r]),
+  );
+  const previous = score(truth, (gt) => (saved.get(gt.image_filename) ?? {}) as unknown as ParsedLabel);
+  console.log(`\nParser ${PREVIOUS_VERSION} → ${PARSER_VERSION} on ${SOURCE}'s text\n`);
+  console.log('Store       Labels   Price          Club price*     Deal**          Whole label');
+  for (const store of [...stores, 'ALL']) {
+    const pick = (rows: Scored[]) => (store === 'ALL' ? rows : rows.filter((r) => r.gt.store === store));
+    const [b, a] = [pick(previous), pick(after)];
+    const club = (rows: Scored[]) => rows.filter((r) => r.gt.clubcard_price !== '');
+    const deal = (rows: Scored[]) => rows.filter((r) => r.gt.deal_type !== '');
+    if (store === 'ALL') console.log('-'.repeat(84));
+    console.log(
+      `${store.padEnd(11)} ${String(a.length).padStart(5)}   ` +
+      `${change(share(b, 'standard_price'), share(a, 'standard_price'))}   ` +
+      `${change(share(club(b), 'clubcard_price'), share(club(a), 'clubcard_price'))}    ` +
+      `${change(share(deal(b), 'deal'), share(deal(a), 'deal'))}    ` +
+      `${change(share(b, 'whole'), share(a, 'whole'))}`,
+    );
+  }
+  console.log(`\nShelf price, ${PREVIOUS_VERSION}: ${outcome(previous)}`);
+  console.log(`Shelf price, ${PARSER_VERSION}: ${outcome(after)}`);
+  const fixed = after.filter((r, i) => r.ok.standard_price && !previous[i].ok.standard_price).map((r) => r.gt.image_filename);
+  const broken = after.filter((r, i) => !r.ok.standard_price && previous[i].ok.standard_price).map((r) => r.gt.image_filename);
+  console.log(`  now right (${fixed.length}): ${fixed.join(', ') || '–'}`);
+  console.log(`  now wrong (${broken.length}): ${broken.join(', ') || '–'}`);
+}
+
+// ---- 2c. How the shelf price was checked with unit price x pack size (1.4.0) ----
+const tally = (key: 'price_source' | 'price_check') => {
+  const counts = new Map<string, { all: number; right: number }>();
+  for (const r of after) {
+    const k = String((r.res as unknown as ParseResult)[key] ?? 'blank');
+    const c = counts.get(k) ?? { all: 0, right: 0 };
+    c.all++;
+    if (r.ok.standard_price) c.right++;
+    counts.set(k, c);
+  }
+  return [...counts].sort((a, b) => b[1].all - a[1].all).map(([k, c]) => `${k} ${c.all} (${c.right} right)`).join(', ');
+};
+console.log(`\nShelf price source: ${tally('price_source')}`);
+console.log(`Shelf price check:  ${tally('price_check')}`);
+const confidentWrong = after.filter((r) => !r.ok.standard_price && (r.res as unknown as ParseResult).price_check === 'confirmed');
+console.log(`CONFIDENT WRONG (wrong, but the check said confirmed; target 0): ${confidentWrong.length}`);
+for (const r of confidentWrong) {
+  console.log(`  ${r.gt.image_filename}  read ${String(r.res.standard_price)}  true ${r.gt.standard_price}`);
+}
 
 // ---- 3. Optional: list one store's remaining failures ----
 const listStore = args.find((a) => !a.startsWith('--'));

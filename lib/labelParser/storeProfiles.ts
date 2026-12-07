@@ -14,17 +14,28 @@ export type StoreProfile = {
 
   // Tesco: cents printed as a separate small number, "€8" + "35" = €8.35.
   superscriptCents: boolean;
+
+  // Centra: the price for one item has "Each" printed right under it; a multibuy
+  // total ("3 For" … "€10.00") sits beside it (1.4.0).
+  eachMarksPrice: boolean;
+
+  // Dunnes: a big "€525" is €5.25 with the point missed. Dunnes doesn't sell anything
+  // at a three-figure price; Tesco does (an €118 toothbrush), so this is Dunnes only (1.4.0).
+  bigEuroPointMissed: boolean;
 };
 
 const SHARED_RULES_ONLY: StoreProfile = {
   saveArithmetic: false,
   anyNForDeal: false,
   superscriptCents: false,
+  eachMarksPrice: false,
+  bigEuroPointMissed: false,
 };
 
 const PROFILES: Record<string, StoreProfile> = {
-  dunnes: { ...SHARED_RULES_ONLY, saveArithmetic: true },
+  dunnes: { ...SHARED_RULES_ONLY, saveArithmetic: true, bigEuroPointMissed: true },
   tesco: { ...SHARED_RULES_ONLY, anyNForDeal: true, superscriptCents: true },
+  centra: { ...SHARED_RULES_ONLY, eachMarksPrice: true },
 };
 
 // Accepts "Dunnes", "Dunnes Stores", "TESCO" and so on.

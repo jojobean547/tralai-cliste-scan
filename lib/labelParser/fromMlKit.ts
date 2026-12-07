@@ -21,6 +21,16 @@
 //   "4" + ".99"       → "4.99"         Dunnes' big euros with small raised cents
 //   "4.59 3.50"       → "4.59", "3.50" two prices read as one line (SuperValu
 //                                      shelf and Rewards prices side by side)
+// From the 207 capstone photos read on the phone (1.4.0):
+//   "E4-89", "€9-00"  → "€4.89"        the € read as E, the point read as a dash
+//   "e5.99oach"       → "€5.99 each"   Dunnes' "each" glued to the price
+//   ".5,99"           → "5.99"         a stray point in front of a price
+//   "4.2510.00"       → "4.25", "10.00" two prices with no space between
+//   "3-30"            → "3.30"         a big price with its point read as a dash
+//   "2.292", "0.58o9" → "2.29", "0.58" the big price with a bit of the old price
+//                                      glued on
+//   (these two only for the biggest text with a digit in it; Dunnes' "€525" is
+//    handled by its store profile in parseLabel.ts)
 
 import type { OcrPiece } from './extractFromOcr';
 
@@ -75,8 +85,14 @@ const pieceHeight = (p: OcrPiece) => pieceBottom(p) - pieceTop(p);
 export function fixText(text: string): string {
   return text
     .replace(/(?<![\d.,])(\d{1,3}),(\d{2})(?![\d,])/g, '$1.$2')
-    .replace(/\b1\s*(kgm?|ltre|ltr|litre|l)\s*[-–—]\s*/gi, '1 $1 = ');
+    .replace(/\b1\s*(kgm?|ltre|ltr|litre|l)\s*[-–—]\s*/gi, '1 $1 = ')
+    .replace(/^[eE](?=\s?\d)/, '€') // "E4-89", "e5.99oach", "E10 89per litre"
+    .replace(/^(€\s?\d{1,2})-(\d{2})$/, '$1.$2') // "€9-00"
+    .replace(/(\d\.\d{2})\s*[oe]?a?ch\b/i, '$1 each') // "5.99oach", "5.99ach"
+    .replace(/^[.,](?=\d{1,2}\.\d{2}$)/, ''); // ".5.99" (the comma already turned into a point)
 }
+
+
 
 export function fixReadings(pieces: OcrPiece[]): OcrPiece[] {
   let out: OcrPiece[] = pieces.map(([box, text, conf]) => [box, fixText(text), conf]);
@@ -90,6 +106,18 @@ export function fixReadings(pieces: OcrPiece[]): OcrPiece[] {
     const nextTallest = others.length > 0 ? others[0] : 0;
     if (pieceHeight(p) !== heights[0] || pieceHeight(p) < BIG_PRICE_RATIO * nextTallest) return p;
     return [p[0], `${t[0]}.${t.slice(1)}`, p[2]];
+  });
+
+  // The biggest text with a digit in it (Aldi's "NEW LOW PRICE" banner is bigger
+  // than its price): "3-30" → "3.30", "2.292" → "2.29", "0.58o9" → "0.58"
+  const tallestNumber = Math.max(0, ...out.filter((p) => /\d/.test(p[1])).map(pieceHeight));
+  out = out.map((p) => {
+    if (pieceHeight(p) !== tallestNumber) return p;
+    const t = p[1].trim();
+    let m: RegExpExecArray | null;
+    if ((m = /^(\d{1,2})-(\d{2})$/.exec(t))) return [p[0], `${m[1]}.${m[2]}`, p[2]];
+    if ((m = /^(\d{1,3}\.\d{2})[oO]?\d$/.exec(t))) return [p[0], m[1], p[2]];
+    return p;
   });
 
   // "Any" with its number read as a separate piece just to the right
@@ -154,7 +182,7 @@ function joinRaisedCents(pieces: OcrPiece[]): OcrPiece[] {
 // Two prices in one line, "4.59 3.50", split into two pieces. Where each one sits
 // is estimated from its share of the characters.
 function splitPricePairs(pieces: OcrPiece[]): OcrPiece[] {
-  const pairRe = /^(€?\s*\d{1,3}\.\d{2})(\s+)(€?\s*\d{1,3}\.\d{2})$/;
+  const pairRe = /^(€?\s*\d{1,3}\.\d{2})(\s*)(€?\s*\d{1,3}\.\d{2})$/; // "4.59 3.50", "4.2510.00"
   return pieces.flatMap((p): OcrPiece[] => {
     const m = pairRe.exec(p[1].trim());
     if (!m) return [p];

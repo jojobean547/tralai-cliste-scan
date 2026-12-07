@@ -10,6 +10,7 @@
 import type { OcrPiece, ParsedLabel } from './extractFromOcr';
 import { findAll, minBy, pyRound, search } from './pyCompat';
 import { profileFor, type StoreProfile } from './storeProfiles';
+import { expectedPricesFromText, fitsExpected, type ExpectedPrice } from './unitPrice';
 
 export type { OcrPiece, ParsedLabel };
 
@@ -18,12 +19,31 @@ export type ParseResult = ParsedLabel & {
   // A deal was spotted ("3 for") but the rest couldn't be read: the quantity, for the
   // confirm card to pre-fill. Never guessed into the deal fields themselves (1.2.0).
   deal_qty_hint: number | null;
+  // Where the shelf price came from (1.4.0):
+  //   read                the price printed on the label
+  //   rebuilt_with_cents  unit price x pack size, with the cents the OCR did catch
+  //   rebuilt             unit price x pack size alone: the card should ask to check it
+  price_source: PriceSource;
+  // Whether unit price x pack size agrees with the shelf price (1.4.0):
+  //   confirmed      it agrees (or, for a rebuilt price, the cents agree with it)
+  //   mismatch       it disagrees, and no other price on the label agrees
+  //   no_unit_price  nothing to check with: no unit price and pack size that go together
+  //   not_checked    the price was rebuilt from the unit price alone, so nothing else
+  //                  could check it
+  price_check: PriceCheck;
 };
+
+export type PriceSource = 'read' | 'rebuilt_with_cents' | 'rebuilt' | null;
+export type PriceCheck = 'confirmed' | 'mismatch' | 'no_unit_price' | 'not_checked';
 
 // Bump this whenever the rules change, so test-mode records say which rules produced them.
 // 1.3.1: no rule change here; ML Kit reading fixes for Dunnes raised cents and
 // SuperValu price pairs (lib/labelParser/fromMlKit.ts), so saved scans say which ran.
-export const PARSER_VERSION = '1.3.1';
+// 1.4.0: the shelf price is checked against unit price x pack size, and rebuilt from
+// them when the big price wasn't read (lib/labelParser/unitPrice.ts). Dates are never
+// prices; the photo-middle rule only picks a price on another line; Centra's "Each";
+// "3 FOR … 5.00" is a deal total. More ML Kit reading fixes in fromMlKit.ts.
+export const PARSER_VERSION = '1.4.0';
 
 // The photo's size, when the label was photographed in the app (1.3.0). Photos taken in
 // store often catch a second label, or a price on the packaging, above or below the one
@@ -34,6 +54,16 @@ export type PhotoFrame = { width: number; height: number };
 
 // A price at least this share of the biggest price's height still counts as "big"
 const FRAME_BIG_SHARE = 0.4;
+
+// 1.4.0: the price nearest the middle only wins when it is far enough from the biggest
+// price to be on another label: this many of the biggest price's heights above or below
+// it, or to the side (Lidl's labels sit side by side). To the side it must also be about
+// as big: neighbouring labels' prices are the same size, but an old price beside the new
+// one on the same label is clearly smaller (Dunnes' "€4.00" beside "3.00"), and is not
+// a reason to switch.
+const FRAME_OTHER_LABEL_UP_DOWN = 1.5;
+const FRAME_OTHER_LABEL_SIDEWAYS = 3;
+const FRAME_OTHER_LABEL_SIZE = 0.8;
 
 type Piece = {
   text: string;
@@ -81,7 +111,9 @@ const UNIT_CANONICAL: Record<string, string> = {
 
 // SHARED (G2): the quantity is 1–2 digits and can't sit inside another number,
 // so "1.751 for €5" and "€3.50 for €5" no longer give quantities of 751 or 50.
-const DEAL_PATTERN = /(?<![\d.,])(\d{1,2})\s*for\s*€?\s*(\d+(?:\.\d{1,2})?)(?![a-zA-Z0-9])/i;
+// 1.4.0: and the price at most 3 figures, so "3 FOR" followed by a barcode in reading
+// order ("3 for 762220231") isn't a deal.
+const DEAL_PATTERN = /(?<![\d.,])(\d{1,2})\s*for\s*€?\s*(\d{1,3}(?:\.\d{1,2})?)(?![a-zA-Z0-9])/i;
 
 const CLUBCARD_KEYWORDS = ['clubcard', 'club card', 'lidl plus', 'rewards'];
 const PRICE_PATTERN = /€?\s*(?<![\d.])(\d{1,3}\.\d{2})\b(?!\.\d)/;
@@ -98,8 +130,16 @@ const WEIGHT_PATTERN = /(?<!€)(?<!€ )\b(\d+(?:[.,]\d+)?)\s*(kgs?|grms?|gms?|
 // SHARED (G1): a line that states a price per kg / litre / metre is a unit price,
 // never the shelf price or the club price. Catches OCR variants like "€17.89per ko",
 // and Lidl's "1KG = 8.32" and "100 sheets = 1.35" (1.1.0).
-const UNIT_LINE = /\d\s*per|\bper\b|kgm\b|ltr\b|\/\s*(?:kgm?|l|lt)\b|=/i;
+// 1.4.0: also "€0.53/MTK" (per metre) and "35.0c each".
+const UNIT_LINE = /\d\s*per|\bper\b|kgm\b|ltr\b|mtk\b|\/\s*(?:kgm?|l|lt|m)\b|\d\s*c\s*each\b|=/i;
 const isUnitLine = (text: string) => UNIT_LINE.test(text);
+
+// SHARED (1.4.0): "End 15.07.26" and "End 22.07 26" (ML Kit) are dates, never prices.
+const DATES = /\bend\s*\d{1,2}[.\/-]\s?\d{2}(?:[.\/\-\s]\s?\d{2,4})?|\b\d{1,2}[.\/]\d{2}[.\/]\d{2,4}\b/gi;
+const withoutDates = (text: string) => text.replace(DATES, ' ');
+
+// The cents the OCR caught when it missed the big euros: ".30", "|.20", "49.", "30"
+const CENTS_FRAGMENT = /^[|€]?\s*[.,]?(\d{2})[.,]?$/;
 
 // SHARED (G4): Irish shelves only use "cheapest free" for 3 for 2.
 const CHEAPEST_FREE = /cheapest\s+(?:item|product)\s+free/i;
@@ -160,6 +200,16 @@ function joinSuperscriptCents(pieces: Piece[]): Piece[] {
   return result;
 }
 
+// PROFILE (Dunnes, 1.4.0): a big "€525" is €5.25 with the point missed. Only among the
+// big text (at least half the height of the tallest piece with a digit).
+function fixBigEuroPoint(pieces: Piece[]): Piece[] {
+  const tallest = Math.max(0, ...pieces.filter((p) => /\d/.test(p.text)).map((p) => p.height));
+  return pieces.map((p) => {
+    const m = /^€\s?(\d)(\d{2})$/.exec(p.text.trim());
+    return m && p.height >= 0.5 * tallest ? { ...p, text: `€${m[1]}.${m[2]}` } : p;
+  });
+}
+
 // ---------------------------------------------------------------
 // The parser
 // ---------------------------------------------------------------
@@ -170,6 +220,7 @@ export function parseLabel(ocrResult: OcrPiece[], store: string, frame?: PhotoFr
 
   let pieces = ocrResult.map(([bbox, text]) => toPiece(text, bbox as [number, number][]));
   if (profile.superscriptCents) pieces = joinSuperscriptCents(pieces);
+  if (profile.bigEuroPointMissed) pieces = fixBigEuroPoint(pieces);
 
   const fullText = pieces.map((p) => p.text).join(' ');
   const fullLower = fullText.toLowerCase();
@@ -275,13 +326,14 @@ export function parseLabel(ocrResult: OcrPiece[], store: string, frame?: PhotoFr
 
   // ----- 4. Club card price -----
   const piecePrice = (p: Piece): number | null => {
-    const pm = search(PRICE_PATTERN, p.text);
+    const text = withoutDates(p.text); // SHARED (1.4.0)
+    const pm = search(PRICE_PATTERN, text);
     if (pm) return Number(pm[1]);
-    const cm = search(CENTS_PRICE_PATTERN, p.text);
+    const cm = search(CENTS_PRICE_PATTERN, text);
     if (cm) return pyRound(parseInt(cm[1], 10) / 100, 2);
-    const wm = search(WHOLE_EURO_PATTERN, p.text);
+    const wm = search(WHOLE_EURO_PATTERN, text);
     if (wm) return Number(wm[1]);
-    if (/^\d{3}$/.test(p.text.trim())) return parseInt(p.text.trim(), 10) / 100;
+    if (/^\d{3}$/.test(text.trim())) return parseInt(text.trim(), 10) / 100;
     return null;
   };
   const hasKeyword = (lower: string) => CLUBCARD_KEYWORDS.some((kw) => lower.includes(kw));
@@ -341,40 +393,87 @@ export function parseLabel(ocrResult: OcrPiece[], store: string, frame?: PhotoFr
   const guardRows = pieces.filter((g) => /\bsave\b|\btotal\b/i.test(g.text));
   const rowGuarded = (p: Piece, rows: Piece[]) => rows.some((g) => sameRow(p, g));
 
-  const priceCandidates: { value: number; height: number; piece: Piece; whole: boolean }[] = [];
-  for (const p of pieces) {
-    const pl = p.text.toLowerCase();
-    if (pl.includes('save') || pl.includes('total') || rowGuarded(p, guardRows) || isUnitLine(p.text)) continue;
-    for (const pm of findAll(PRICE_PATTERN, p.text)) {
-      const val = Number(pm[1]);
-      if (!exclude.includes(val)) priceCandidates.push({ value: val, height: p.height, piece: p, whole: false });
+  type Candidate = { value: number; height: number; piece: Piece; whole: boolean };
+  const gather = (allowGuardedRows: boolean): Candidate[] => {
+    const found: Candidate[] = [];
+    for (const p of pieces) {
+      const pl = p.text.toLowerCase();
+      if (pl.includes('save') || pl.includes('total') || isUnitLine(p.text)) continue;
+      if (!allowGuardedRows && rowGuarded(p, guardRows)) continue;
+      const text = withoutDates(p.text); // SHARED (1.4.0)
+      for (const pm of findAll(PRICE_PATTERN, text)) {
+        const val = Number(pm[1]);
+        if (!exclude.includes(val)) found.push({ value: val, height: p.height, piece: p, whole: false });
+      }
+      for (const pm of findAll(CENTS_PRICE_PATTERN, text)) {
+        const val = pyRound(parseInt(pm[1], 10) / 100, 2);
+        if (!exclude.includes(val)) found.push({ value: val, height: p.height, piece: p, whole: false });
+      }
+      for (const pm of findAll(WHOLE_EURO_PATTERN, text)) {
+        const val = Number(pm[1]);
+        if (!exclude.includes(val)) found.push({ value: val, height: p.height, piece: p, whole: true });
+      }
     }
-    for (const pm of findAll(CENTS_PRICE_PATTERN, p.text)) {
-      const val = pyRound(parseInt(pm[1], 10) / 100, 2);
-      if (!exclude.includes(val)) priceCandidates.push({ value: val, height: p.height, piece: p, whole: false });
-    }
-    for (const pm of findAll(WHOLE_EURO_PATTERN, p.text)) {
-      const val = Number(pm[1]);
-      if (!exclude.includes(val)) priceCandidates.push({ value: val, height: p.height, piece: p, whole: true });
-    }
-  }
-  // SHARED (G7, 1.1.0): "€3" beside "3.59" on the same row is a partial reading of €3.59,
-  // not a second price, so the whole-euro version is dropped.
-  const isPartial = (c: (typeof priceCandidates)[number]) =>
-    c.whole && priceCandidates.some((d) => !d.whole && Math.trunc(d.value) === c.value && d.piece !== c.piece && sameRow(c.piece, d.piece));
-  const partials = priceCandidates.filter(isPartial);
-  for (const c of partials) priceCandidates.splice(priceCandidates.indexOf(c), 1);
+    // SHARED (G7, 1.1.0): "€3" beside "3.59" on the same row is a partial reading of €3.59,
+    // not a second price, so the whole-euro version is dropped.
+    const isPartial = (c: Candidate) =>
+      c.whole && found.some((d) => !d.whole && Math.trunc(d.value) === c.value && d.piece !== c.piece && sameRow(c.piece, d.piece));
+    return found.filter((c) => !isPartial(c));
+  };
+  let priceCandidates = gather(false);
+  let chosenPiece: Piece | null = null;
+  // SHARED (1.4.0): a price on the same row as "SAVE" is only skipped when there is
+  // another price to take. Dunnes' "€6.69" beside a cut-off "SAVE 1" was left blank.
+  if (priceCandidates.length === 0) priceCandidates = gather(true);
+
   if (priceCandidates.length > 0) {
     priceCandidates.sort((a, b) => b.height - a.height);
-    output.standard_price = priceCandidates[0].value;
+    let chosen = priceCandidates[0];
 
     // 1.3.0: in an app photo, the big price nearest the middle (the camera frame)
+    // 1.4.0: ... only when it is far enough away to be on another label
     if (frame && priceCandidates.length > 1) {
-      const tallest = priceCandidates[0].height;
-      const big = priceCandidates.filter((c) => c.height >= FRAME_BIG_SHARE * tallest);
-      const fromMiddle = (c: (typeof priceCandidates)[number]) =>
-        Math.hypot(c.piece.cx - frame.width / 2, c.piece.cy - frame.height / 2);
-      output.standard_price = minBy(big, fromMiddle).value;
+      const tallest = priceCandidates[0];
+      const big = priceCandidates.filter((c) => c.height >= FRAME_BIG_SHARE * tallest.height);
+      const fromMiddle = (c: Candidate) => Math.hypot(c.piece.cx - frame.width / 2, c.piece.cy - frame.height / 2);
+      const middle = minBy(big, fromMiddle);
+      const h = tallest.height;
+      const otherLabel =
+        Math.abs(middle.piece.cy - tallest.piece.cy) > FRAME_OTHER_LABEL_UP_DOWN * h ||
+        (Math.abs(middle.piece.cx - tallest.piece.cx) > FRAME_OTHER_LABEL_SIDEWAYS * h &&
+          middle.height >= FRAME_OTHER_LABEL_SIZE * h);
+      if (otherLabel) chosen = middle;
+    }
+
+
+    // SHARED (1.4.0): "3 FOR" was read but the deal price wasn't found under it. If the
+    // other price is more than one item's price and no more than N of them, it is the
+    // deal total: SuperValu's "3 FOR … 5.00" beside "€2.50".
+    if (output.deal_type === null && dealQtyHint !== null && dealQtyHint >= 2) {
+      const total = priceCandidates.reduce((a, b) => (b.value > a.value ? b : a));
+      const single = total === chosen ? priceCandidates.find((c) => c.value !== total.value) : chosen;
+      if (single && total.value > single.value && total.value <= dealQtyHint * single.value) {
+        setDeal(['price', dealQtyHint, total.value]);
+        chosen = single;
+      }
+    }
+    output.standard_price = chosen.value;
+    chosenPiece = chosen.piece;
+  }
+
+  // PROFILE (Centra, 1.4.0): the price for one item has "Each" under its right-hand end.
+  // If that price was taken as the deal price ("3 For" above it), the two swap round.
+  if (profile.eachMarksPrice) {
+    const each = pieces.find((p) => /^each$/i.test(p.text.trim()));
+    const marked = each
+      ? pieces.filter((p) => p !== each && each.cy > p.cy && each.y0 - p.y1 < 2 * each.height && sameColumn(p, each) && piecePrice(p) !== null)
+      : [];
+    if (each && marked.length > 0) {
+      const price = piecePrice(minBy(marked, (p) => Math.abs(p.x1 - each.x1)))!;
+      if (output.deal_type === 'price' && output.deal_price === price && output.standard_price !== null && output.standard_price !== price) {
+        output.deal_price = output.standard_price;
+      }
+      output.standard_price = price;
     }
   }
 
@@ -401,6 +500,105 @@ export function parseLabel(ocrResult: OcrPiece[], store: string, frame?: PhotoFr
     }
   }
 
+  // ----- 8. SHARED (1.4.0): check the shelf price with unit price x pack size -----
+  // Only a price on the same label as the one chosen may replace it: in a shop photo the
+  // unit price of the label next door can agree with that label's own price.
+  const sameLabel = (p: Piece) =>
+    chosenPiece === null ||
+    (Math.abs(p.cy - chosenPiece.cy) <= FRAME_OTHER_LABEL_UP_DOWN * chosenPiece.height &&
+      Math.abs(p.cx - chosenPiece.cx) <= FRAME_OTHER_LABEL_SIDEWAYS * chosenPiece.height);
+  const others = gather(true).filter((c) => sameLabel(c.piece)).map((c) => c.value);
+  const { source, check } = checkWithUnitPrice(output, pieces, others);
+
   const dealSeen = output.deal_type !== null;
-  return { ...output, deal_qty_hint: dealSeen ? null : dealQtyHint };
+  return { ...output, deal_qty_hint: dealSeen ? null : dealQtyHint, price_source: source, price_check: check };
+}
+
+// Unit price x pack size gives what the shelf price should be (within rounding).
+//   - A price that was read and agrees is confirmed.
+//   - One that disagrees is swapped for another price on the label that agrees, if
+//     there is one; otherwise it stays, marked as a mismatch.
+//   - A blank price is rebuilt: with the cents the OCR caught (".30") when they fit,
+//     otherwise from the unit price alone, only when every unit price agrees.
+// A unit price that fits the club price (Tesco, Lidl print one for each) is left out.
+// When the label has a club price that wasn't read, only the highest unit price of each
+// kind is used: the lower one is the club price's, and must not confirm the club price
+// as the shelf price.
+// Changes output.standard_price.
+function checkWithUnitPrice(
+  output: ParsedLabel,
+  pieces: Piece[],
+  otherPrices: number[],
+): { source: PriceSource; check: PriceCheck } {
+  const club = output.clubcard_price;
+  let expected = expectedPricesFromText(pieces.map((p) => p.text)).filter((e) => club === null || !fitsExpected(club, e));
+  if (output.has_clubcard_price && club === null) {
+    const highest = (e: ExpectedPrice) =>
+      !expected.some((f) => f.unitPrice.per === e.unitPrice.per && f.unitPrice.valueEur / f.unitPrice.perQuantity > e.unitPrice.valueEur / e.unitPrice.perQuantity);
+    expected = expected.filter(highest);
+  }
+  const read = output.standard_price;
+  if (expected.length === 0) return { source: read === null ? null : 'read', check: 'no_unit_price' };
+
+  const agrees = (price: number) => expected.some((e) => fitsExpected(price, e));
+  if (read !== null) {
+    if (agrees(read)) return { source: 'read', check: 'confirmed' };
+    const notThese = [club, output.deal_price, output.deposit_price];
+    const other = otherPrices.find((v) => v !== read && !notThese.includes(v) && agrees(v));
+    if (other !== undefined) {
+      output.standard_price = other;
+      return { source: 'read', check: 'confirmed' };
+    }
+    // An extra digit read into the price: "€59.99" for €5.99
+    const shorter = withOneDigitLess(read).find(agrees);
+    if (shorter !== undefined) {
+      output.standard_price = shorter;
+      return { source: 'read', check: 'confirmed' };
+    }
+    // The euros misread but the cents caught: "€1:1" and ".10" for €1.10
+    const rebuilt = rebuildWithCents(expected, pieces);
+    if (rebuilt !== null) {
+      output.standard_price = rebuilt;
+      return { source: 'rebuilt_with_cents', check: 'confirmed' };
+    }
+    return { source: 'read', check: 'mismatch' };
+  }
+
+  // Rebuild: first with the cents the OCR caught
+  const rebuilt = rebuildWithCents(expected, pieces);
+  if (rebuilt !== null) {
+    output.standard_price = rebuilt;
+    return { source: 'rebuilt_with_cents', check: 'confirmed' };
+  }
+  // Then from the unit price alone, when the unit prices agree on one price
+  const prices = expected.map((e) => e.priceEur);
+  if (Math.max(...prices) - Math.min(...prices) <= 0.02) {
+    output.standard_price = pyRound(prices[0], 2);
+    return { source: 'rebuilt', check: 'not_checked' };
+  }
+  return { source: null, check: 'mismatch' };
+}
+
+// A unit price x pack size, with cents the OCR caught on their own (".30"), when they fit
+function rebuildWithCents(expected: ExpectedPrice[], pieces: Piece[]): number | null {
+  const cents = pieces.map((p) => CENTS_FRAGMENT.exec(p.text.trim())).filter((m) => m !== null).map((m) => Number(m[1]));
+  for (const e of expected) {
+    for (const c of cents) {
+      const euros = Math.floor(e.priceEur);
+      const fits = [euros, euros - 1, euros + 1].map((x) => x + c / 100).filter((v) => v > 0 && fitsExpected(v, e));
+      if (fits.length > 0) return pyRound(fits[0], 2);
+    }
+  }
+  return null;
+}
+
+// 59.99 → 9.99, 5.99, 5.99, 59.9 … (each digit left out once), as prices
+function withOneDigitLess(price: number): number[] {
+  const digits = price.toFixed(2).replace('.', '');
+  const out: number[] = [];
+  for (let i = 0; i < digits.length; i++) {
+    const d = digits.slice(0, i) + digits.slice(i + 1);
+    if (d.length >= 3) out.push(Number(d) / 100);
+  }
+  return out;
 }
