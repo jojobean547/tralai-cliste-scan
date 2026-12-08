@@ -20,7 +20,7 @@ import { barcodeKind } from '../lib/barcode';
 import type { LabelScan } from '../lib/labelScan';
 import type { LookupProduct } from '../lib/openFoodFacts';
 import { dealValue, newScanId, SCAN_RECORD_VERSION } from '../lib/scanLog';
-import { addedLine, cardSummary, planCard, planFromErrors, type CardField, type CardPlan } from '../lib/confirmView';
+import { cardSummary, planCard, planFromErrors, type CardField, type CardPlan } from '../lib/confirmView';
 import { NAME_FROM_LABEL, NAME_FROM_MEMORY } from '../lib/labelScan';
 import { applyProduct, lookupMessage, lookupTone, nameForCard } from '../lib/productLookup';
 import { useBarcodeScanner } from './useBarcodeScanner';
@@ -52,8 +52,9 @@ export function useScanScreen() {
   const [readText, setReadText] = useState<string | null>(null); // what the camera read
   // Quick card or check card, and which fields are open (lib/confirmView.ts)
   const [plan, setPlan] = useState<CardPlan>(planCard(null, null));
-  // Shown on the camera when it opens for the next label straight after adding
-  const [cameraNote, setCameraNote] = useState<string | null>(null);
+  // The shopper scanned a barcode on this card: the quick card then says how the
+  // look-up went (an automatic look-up from the label stays quiet there)
+  const [scannedHere, setScannedHere] = useState(false);
   // The scan behind the card, saved for testing once the item is added
   const pendingScan = useRef<{ scan: LabelScan; photoUri: string } | null>(null);
 
@@ -79,6 +80,7 @@ export function useScanScreen() {
     filledBy.current = null;
     autoName.current = null;
     setPlan(planCard(null, null));
+    setScannedHere(false);
     setSource('manual');
     setReadText(null);
     pendingScan.current = null;
@@ -143,6 +145,7 @@ export function useScanScreen() {
   // A scanned barcode goes into the box: a name confirmed before for it is filled in,
   // and it's looked up straight away for the photo
   const scanner = useBarcodeScanner((barcode) => {
+    setScannedHere(true);
     setField('barcodeText', barcode);
     fillRememberedName(barcode);
     lookUpBarcode(barcode);
@@ -168,7 +171,6 @@ export function useScanScreen() {
     setReadText(scan.readText);
     setPlan(planCard(scan.state, clubCard));
     setLastAdded(null);
-    setCameraNote(null);
     setEntering(true);
     if (scan.barcode) lookUpBarcode(scan.barcode);
   });
@@ -200,11 +202,10 @@ export function useScanScreen() {
       resetCard();
     },
 
-    scanLabel: () => { setCameraNote(null); label.open(); },
+    scanLabel: label.open,
     labelCameraOpen: label.isOpen,
     onLabelPhoto: label.onPhoto,
-    closeLabelCamera: () => { setCameraNote(null); label.close(); },
-    cameraNote,
+    closeLabelCamera: label.close,
     readingLabel: label.reading,
     labelMessage: label.message,
     labelCameraBlocked: label.cameraBlocked,
@@ -225,6 +226,8 @@ export function useScanScreen() {
 
     lookupStatus: lookup.status,
     lookupMessage: lookupMessage(lookup.status),
+    // On the quick card: only after the shopper scanned, or when "Use this" is needed
+    quickLookupMessage: scannedHere || lookup.status === 'suggested' ? lookupMessage(lookup.status) : null,
     lookupTone: lookupTone(lookup.status),
     lookUpBarcode: () => { fillRememberedName(form.barcodeText); lookUpBarcode(); },
     // A suggested product (shop's own code), shown with "Use this" / "Not this one"
@@ -285,14 +288,9 @@ export function useScanScreen() {
       }
 
       setLastAdded(`${item.product_name || 'Item'} added, ${euro(item.price)}${item.quantity > 1 ? ` × ${item.quantity}` : ''}`);
-      const fromScan = source === 'scan';
+      // Back to the Scan screen, with "✓ … added" and the big Scan button
       setEntering(false);
       resetCard();
-      // After a scanned label, the camera opens straight away for the next one
-      if (fromScan) {
-        setCameraNote(addedLine(item.product_name, item.price, item.quantity));
-        label.open();
-      }
       return true;
     },
   };

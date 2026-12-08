@@ -21,9 +21,6 @@ type Props = {
   visible: boolean;
   onPhoto: (photo: LabelPhoto) => void;
   onCancel: () => void;
-  // Shown at the top when the camera opens straight after adding an item
-  // ("✓ Heinz Beanz 415g, €1.29"); the Cancel button then reads "Done"
-  note?: string | null;
 };
 
 const WHITE = '#FFFFFF';
@@ -31,7 +28,7 @@ const BLACK = '#000000';
 const SHADE = 'rgba(0,0,0,0.55)';
 const SHUTTER = 84;
 
-export function LabelCamera({ visible, onPhoto, onCancel, note = null }: Props) {
+export function LabelCamera({ visible, onPhoto, onCancel }: Props) {
   const { typography, spacing, radii } = useTheme();
   const camera = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
@@ -106,16 +103,8 @@ export function LabelCamera({ visible, onPhoto, onCancel, note = null }: Props) 
 
           <SafeAreaView style={{ flex: 1, justifyContent: 'space-between', padding: spacing.xl }} pointerEvents="box-none">
             <View style={{ backgroundColor: SHADE, borderRadius: radii.md, padding: spacing.md }}>
-              {!!note && (
-                <Text
-                  accessibilityLiveRegion="polite"
-                  style={{ color: WHITE, fontSize: typography.body, fontWeight: typography.bold, textAlign: 'center', marginBottom: spacing.sm }}
-                >
-                  {note}
-                </Text>
-              )}
               <Text style={{ color: WHITE, fontSize: typography.heading3, fontWeight: typography.semibold, textAlign: 'center' }}>
-                {note ? 'Next label, or Done' : 'Fill the frame with the price label'}
+                Fill the frame with the price label
               </Text>
               <Text style={{ color: WHITE, fontSize: typography.bodySmall, textAlign: 'center', marginTop: spacing.xs }}>
                 Tap the white button. If the label shines, tilt the phone a little.
@@ -157,8 +146,8 @@ export function LabelCamera({ visible, onPhoto, onCancel, note = null }: Props) 
                     {light ? 'Light off' : 'Light on'}
                   </Text>
                 </Pressable>
-                <Pressable onPress={onCancel} accessibilityRole="button" accessibilityLabel={note ? 'Done' : 'Cancel'} style={smallButton}>
-                  <Text style={{ color: WHITE, fontSize: typography.body, fontWeight: typography.bold }}>{note ? 'Done' : 'Cancel'}</Text>
+                <Pressable onPress={onCancel} accessibilityRole="button" accessibilityLabel="Cancel" style={smallButton}>
+                  <Text style={{ color: WHITE, fontSize: typography.body, fontWeight: typography.bold }}>Cancel</Text>
                 </Pressable>
               </View>
             </View>

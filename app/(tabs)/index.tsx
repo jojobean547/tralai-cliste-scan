@@ -152,6 +152,13 @@ export default function ScanScreen() {
               onChangeName={(t) => scan.setField('name', t)}
               onChangeQuantity={(q) => scan.setField('quantity', q)}
               onChangeSomething={scan.showFullCard}
+              onScanBarcode={scan.scanBarcode}
+              lookupMessage={scan.quickLookupMessage}
+              cameraMessage={scan.cameraMessage}
+              onOpenSettings={scan.cameraBlocked ? scan.openCameraSettings : undefined}
+              suggestion={scan.suggestion}
+              onUseSuggestion={scan.acceptSuggestion}
+              onRejectSuggestion={scan.rejectSuggestion}
             />
           )}
 
@@ -210,7 +217,7 @@ export default function ScanScreen() {
       <BarcodeScanner visible={scan.scannerOpen} onScanned={scan.onBarcodeScanned} onCancel={scan.closeScanner} />
 
       {/* Full-screen camera for the price label */}
-      <LabelCamera visible={scan.labelCameraOpen} onPhoto={scan.onLabelPhoto} onCancel={scan.closeLabelCamera} note={scan.cameraNote} />
+      <LabelCamera visible={scan.labelCameraOpen} onPhoto={scan.onLabelPhoto} onCancel={scan.closeLabelCamera} />
       <AppAlert {...alertProps} />
     </SafeAreaView>
   );

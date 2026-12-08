@@ -5,8 +5,10 @@
 // fits on one screen. The price big (easy to compare with the shelf), the deal and
 // club price in a line under it, the name with a pencil to fix it, and how many.
 // "Add to basket" sits in the bar at the bottom of the screen (components/AddBar.tsx).
+// "Scan barcode" is here too, for the product photo, so the full card isn't needed for it.
 // UI only: the text comes from lib/confirmView.ts via hooks/useScanScreen.ts.
 
+import { Button } from '@/components/ui/Button';
 import { StoreBadge } from '@/components/ui/StoreBadge';
 import { categoryIcon, type CategoryId } from '@/constants/categories';
 import { TouchTargets } from '@/constants/theme';
@@ -28,6 +30,14 @@ type Props = {
   onChangeName: (name: string) => void;
   onChangeQuantity: (quantity: number) => void;
   onChangeSomething: () => void;   // opens the full card
+  onScanBarcode?: () => void;
+  lookupMessage?: string | null;   // how the look-up went, after a scan here
+  cameraMessage?: string | null;   // e.g. camera access turned off
+  onOpenSettings?: () => void;     // only when camera access is turned off
+  // A product found for a shop's own code, waiting for "Use this"
+  suggestion?: { name: string; imageUrl: string | null } | null;
+  onUseSuggestion?: () => void;
+  onRejectSuggestion?: () => void;
 };
 
 export function QuickCard(p: Props) {
@@ -130,6 +140,38 @@ export function QuickCard(p: Props) {
           <Text style={stepLabel}>+</Text>
         </Pressable>
       </View>
+
+      {!!p.onScanBarcode && (
+        <View style={{ gap: spacing.sm }}>
+          <Button variant="secondary" onPress={p.onScanBarcode}>
+            Scan barcode
+          </Button>
+          {!!p.cameraMessage && (
+            <Text accessibilityLiveRegion="polite" style={{ fontSize: typography.bodySmall, color: colors.textSecondary }}>{p.cameraMessage}</Text>
+          )}
+          {!!p.onOpenSettings && (
+            <Button variant="secondary" onPress={p.onOpenSettings}>Open phone Settings</Button>
+          )}
+          {!!p.lookupMessage && (
+            <Text accessibilityLiveRegion="polite" style={{ fontSize: typography.bodySmall, color: colors.textPrimary }}>{p.lookupMessage}</Text>
+          )}
+          {!!p.suggestion && (
+            <>
+              <Text style={{ fontSize: typography.body, fontWeight: typography.semibold, color: colors.textPrimary }}>
+                {p.suggestion.name || 'No name in the database'}
+              </Text>
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                {!!p.onRejectSuggestion && (
+                  <Button variant="secondary" onPress={p.onRejectSuggestion} style={{ flex: 1 }}>Not this one</Button>
+                )}
+                {!!p.onUseSuggestion && (
+                  <Button variant="primary" onPress={p.onUseSuggestion} style={{ flex: 1 }}>Use this</Button>
+                )}
+              </View>
+            </>
+          )}
+        </View>
+      )}
 
       <Pressable
         onPress={p.onChangeSomething}

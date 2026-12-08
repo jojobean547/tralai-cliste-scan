@@ -3,7 +3,7 @@
 // Used when something on a scanned label is unsure or missing, when the price is
 // typed in, and after "Change something" on the quick card (components/QuickCard.tsx).
 // The open parts come first; the rest are one-line summaries with "Change".
-// Barcode and what the camera read are folded under "More".
+// The barcode part (Scan barcode, the box, Look up) is always there, under How many.
 // Add to basket and Cancel are in the bar at the bottom (components/AddBar.tsx).
 // The barcode look-up (Open Food Facts) and the camera scan are optional: their
 // buttons only show when the screen passes onLookUp and onScanBarcode.
@@ -30,7 +30,7 @@ const STEP_WIDTH = 48;
 // Text inside a 40-high box: no extra padding, or Android cuts the text off
 const fieldText = { height: FIELD_HEIGHT, paddingVertical: 0, textAlignVertical: 'center' as const };
 
-type MainField = Exclude<CardField, 'more'>;
+type MainField = CardField;
 
 type Props = {
   title: string;
@@ -344,7 +344,6 @@ export function ConfirmCard(props: Props) {
     );
   };
 
-  const moreOpen = open.includes('more');
 
   return (
     <View style={{ gap: spacing.lg }}>
@@ -390,21 +389,8 @@ export function ConfirmCard(props: Props) {
         </View>
       </View>
 
-      {/* Barcode and what the camera read: rarely needed, folded away */}
-      {!moreOpen && (
-        <Pressable
-          onPress={() => onOpen('more')}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: false }}
-          style={{ minHeight: TouchTargets.minHeight, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}
-        >
-          <Text style={{ fontSize: typography.body, fontWeight: typography.semibold, color: colors.primaryGreen }}>More</Text>
-          <Text style={{ fontSize: typography.bodySmall, color: colors.textSecondary }}>barcode, photo</Text>
-        </Pressable>
-      )}
-
-      {moreOpen && (
-        <>
+      {/* The barcode: for the product photo */}
+      <>
           {/* Scan first: the usual way. Typing the numbers in is the fallback. */}
           {!!onScanBarcode && (
             <Button variant="secondary" onPress={tapScan}>
@@ -506,8 +492,7 @@ export function ConfirmCard(props: Props) {
             </View>
           )}
 
-        </>
-      )}
+      </>
     </View>
   );
 }

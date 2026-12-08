@@ -18,8 +18,7 @@ import type { ConfirmForm, FormErrors } from './confirmForm';
 import type { FieldState } from './labelParser/toConfirmDraft';
 
 export type CardMode = 'quick' | 'check';
-// more: barcode, category and what the camera read, folded away at the bottom
-export type CardField = 'price' | 'club' | 'deal' | 'name' | 'more';
+export type CardField = 'price' | 'club' | 'deal' | 'name';
 export type CardPlan = { mode: CardMode; open: CardField[] };
 export type ScanStates = { price: FieldState; club_card_price: FieldState; deal: FieldState };
 
@@ -41,7 +40,6 @@ export function planFromErrors(plan: CardPlan, errors: FormErrors): CardPlan {
   if (errors.price) open.add('price');
   if (errors.clubPrice) open.add('club');
   if (errors.dealQty || errors.dealPrice || errors.dealPay) open.add('deal');
-  if (errors.barcode) open.add('more');
   return { mode: 'check', open: [...open] };
 }
 
@@ -85,10 +83,4 @@ export function cardSummary(form: ConfirmForm, clubCard: ClubCardInfo | null): C
     extras,
     name: form.name.trim() || 'No name',
   };
-}
-
-// "✓ Heinz Beanz 415g, €1.29" on the camera, after adding, while the next label is lined up
-export function addedLine(name: string, price: number, quantity: number): string {
-  const what = name.trim() || 'Item';
-  return `✓ ${what}, €${price.toFixed(2)}${quantity > 1 ? ` × ${quantity}` : ''}`;
 }

@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { clubCardFor } from '../constants/stores';
 import { emptyForm } from '../lib/confirmForm';
-import { addedLine, cardSummary, planCard, planFromErrors } from '../lib/confirmView';
+import { cardSummary, planCard, planFromErrors } from '../lib/confirmView';
 import type { OcrPiece } from '../lib/labelParser/extractFromOcr';
 import { fixReadings } from '../lib/labelParser/fromMlKit';
 import { scanToForm } from '../lib/labelScan';
@@ -38,7 +38,7 @@ expect('club price unread on a Tesco label: club open', planCard({ price: 'found
 expect('Dunnes has no club price on labels: club state ignored', planCard({ price: 'found', club_card_price: 'missing', deal: 'none' }, dunnes).mode, 'quick');
 expect('half-read deal: deal open', planCard({ price: 'found', club_card_price: 'none', deal: 'check' }, aldi), { mode: 'check', open: ['deal'] });
 expect('Add with something missing: check card, those parts open',
-  planFromErrors({ mode: 'quick', open: [] }, { price: 'x', dealPay: 'y', barcode: 'z' }), { mode: 'check', open: ['price', 'deal', 'more'] });
+  planFromErrors({ mode: 'quick', open: [] }, { price: 'x', dealPay: 'y', barcode: 'z' }), { mode: 'check', open: ['price', 'deal'] });
 expect('already open parts stay open', planFromErrors({ mode: 'check', open: ['name'] }, { price: 'x' }).open, ['name', 'price']);
 
 // ─── What the cards say ───
@@ -53,7 +53,6 @@ expect('half-filled deal', cardSummary({ ...form, dealChoice: 'price', dealQtyTe
 expect('no club price on a Tesco label', cardSummary(form, tesco).club, 'No Tesco Clubcard price');
 expect('nothing typed yet', [cardSummary(emptyForm(), aldi).price, cardSummary(emptyForm(), aldi).name], ['No price yet', 'No name']);
 expect('comma as the decimal point', cardSummary({ ...form, priceText: '2,49' }, aldi).price, '€2.49');
-expect('camera note after adding', [addedLine('Heinz Beanz 415g', 1.29, 1), addedLine('', 2, 3)], ['✓ Heinz Beanz 415g, €1.29', '✓ Item, €2.00 × 3']);
 
 // ─── A scans folder: how often the quick card, and wrong prices on it ───
 const folder = process.argv[2];
