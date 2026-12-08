@@ -27,7 +27,9 @@ expect('club invented', scoreScan(v(2, 1.5), v(2, null)).club, false);
 expect('deal right', scoreScan(v(2, null, threeFor4), v(2, null, threeFor4)).deal, true);
 expect('deal half read ("3 for" only)', scoreScan(v(2, null, { type: null, qty: 3, price: null, pay: null }), v(2, null, threeFor4)).deal, false);
 expect('deal missed', scoreScan(v(2), v(2, null, threeFor4)).deal, false);
-expect('deal from the basket', dealValue({ deal_type: 'qty', deal_qty: 3, deal_price: null, deal_pay_qty: 2, club_only: true }), { type: 'qty', qty: 3, price: null, pay: 2 });
+expect('deal from the basket', dealValue({ deal_type: 'qty', deal_qty: 3, deal_price: null, deal_pay_qty: 2, club_only: true }), { type: 'qty', qty: 3, price: null, pay: 2, club_only: true });
+expect('club-only deal read as for everyone', scoreScan(v(2, null, { ...threeFor4, club_only: false }), v(2, null, { ...threeFor4, club_only: true })).deal, false);
+expect('club-only not saved in an older scan: not scored', scoreScan(v(2, null, { ...threeFor4, club_only: false }), v(2, null, threeFor4)).deal, true);
 
 // ─── Many scans ───
 const records = [

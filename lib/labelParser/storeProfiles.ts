@@ -22,6 +22,12 @@ export type StoreProfile = {
   // Dunnes: a big "€525" is €5.25 with the point missed. Dunnes doesn't sell anything
   // at a three-figure price; Tesco does (an €118 toothbrush), so this is Dunnes only (1.4.0).
   bigEuroPointMissed: boolean;
+
+  // Lidl: "Without Lidl Plus" sits beside the shelf price, and the Lidl Plus price is
+  // printed under "With Lidl Plus" (and its "-25 %"), never above it. The shelf price
+  // can be nearer to "With Lidl Plus" than the Lidl Plus price is, so the nearest
+  // price isn't safe here (1.5.0).
+  clubPriceBelowKeyword: boolean;
 };
 
 const SHARED_RULES_ONLY: StoreProfile = {
@@ -30,16 +36,18 @@ const SHARED_RULES_ONLY: StoreProfile = {
   superscriptCents: false,
   eachMarksPrice: false,
   bigEuroPointMissed: false,
+  clubPriceBelowKeyword: false,
 };
 
 const PROFILES: Record<string, StoreProfile> = {
   dunnes: { ...SHARED_RULES_ONLY, saveArithmetic: true, bigEuroPointMissed: true },
   tesco: { ...SHARED_RULES_ONLY, anyNForDeal: true, superscriptCents: true },
   centra: { ...SHARED_RULES_ONLY, eachMarksPrice: true },
+  lidl: { ...SHARED_RULES_ONLY, clubPriceBelowKeyword: true },
 };
 
 // Accepts "Dunnes", "Dunnes Stores", "TESCO" and so on.
-// Stores without a profile yet (Aldi, Centra, Lidl, SuperValu, Spar) use the shared rules.
+// Stores without a profile yet (Aldi, SuperValu, Spar) use the shared rules.
 export function profileFor(store: string): StoreProfile {
   const key = store.trim().toLowerCase().split(/\s+/)[0];
   return PROFILES[key] ?? SHARED_RULES_ONLY;

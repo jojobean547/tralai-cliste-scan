@@ -10,7 +10,7 @@
 import type { OcrPiece, ParsedLabel } from './extractFromOcr';
 import { findAll, minBy, pyRound, search } from './pyCompat';
 import { profileFor, type StoreProfile } from './storeProfiles';
-import { expectedPricesFromText, fitsExpected, type ExpectedPrice } from './unitPrice';
+import { expectedPricesFromText, fitsExpected, pointGuessedPricesFromText, type ExpectedPrice } from './unitPrice';
 
 export type { OcrPiece, ParsedLabel };
 
@@ -43,7 +43,12 @@ export type PriceCheck = 'confirmed' | 'mismatch' | 'no_unit_price' | 'not_check
 // them when the big price wasn't read (lib/labelParser/unitPrice.ts). Dates are never
 // prices; the photo-middle rule only picks a price on another line; Centra's "Each";
 // "3 FOR … 5.00" is a deal total. More ML Kit reading fixes in fromMlKit.ts.
-export const PARSER_VERSION = '1.4.0';
+// 1.5.0: from the first fresh in-store test set: Lidl's Lidl Plus price is the one under
+// "With Lidl Plus"; "BUY 2 FOR" with an unreadable price is passed on as "2 for"; a unit
+// price with its point dropped ("€778per ka") can confirm a shelf price; "4PK" + "115GRM"
+// on separate lines is a 460g pack. The confirm card now shows the unit-price check.
+// ML Kit reading fixes for "2 .99", "per !itre" and "2:S" in fromMlKit.ts.
+export const PARSER_VERSION = '1.5.0';
 
 // The photo's size, when the label was photographed in the app (1.3.0). Photos taken in
 // store often catch a second label, or a price on the packaging, above or below the one
@@ -309,6 +314,13 @@ export function parseLabel(ocrResult: OcrPiece[], store: string, frame?: PhotoFr
     }
   }
 
+  // 2c'. SHARED (1.5.0): "BUY 2 FOR" when the price after it couldn't be read
+  // (Aldi's "BUY 2 FOR EL.00"): the quantity goes to the card, like "3 for" alone.
+  if (output.deal_type === null && dealQtyHint === null) {
+    const bm = /\bbuy\s*(\d{1,2})\s*for\b/i.exec(fullText);
+    if (bm) dealQtyHint = parseInt(bm[1], 10);
+  }
+
   // 2d. SHARED (G4): "Cheapest Item Free" is always 3 for 2
   if (CHEAPEST_FREE.test(fullText)) setDeal(['qty', 3, 2]);
 
@@ -348,6 +360,18 @@ export function parseLabel(ocrResult: OcrPiece[], store: string, frame?: PhotoFr
     if (own !== null) {
       output.clubcard_price = own;
       break;
+    }
+    // PROFILE (Lidl, 1.5.0): the nearest price below "With Lidl Plus", in its column.
+    // Small print beside it ("1 KG = 1.58") is a unit price, but doesn't hide it.
+    if (profile.clubPriceBelowKeyword) {
+      const below = pieces.filter((p) =>
+        p !== kwPiece && p.cy > kwPiece.cy && sameColumn(p, kwPiece) && !p.text.includes('=') && !isUnitLine(p.text),
+      ).map((p) => [p, piecePrice(p)] as const)
+        .filter(([, v]) => v !== null && v !== dealPriceAmount && v !== output.deposit_price);
+      if (below.length > 0) {
+        output.clubcard_price = minBy(below, ([p]) => p.cy - kwPiece.cy)[1];
+        break;
+      }
     }
     const candidates: [number, number][] = [];
     const withoutPieces = pieces.filter((p) => p.text.toLowerCase().includes('without') && hasKeyword(p.text.toLowerCase()));
@@ -538,6 +562,15 @@ function checkWithUnitPrice(
     expected = expected.filter(highest);
   }
   const read = output.standard_price;
+
+  // 1.5.0: a read price that fits a unit price with its point put back ("€778per ka"
+  // as €7.78) is confirmed. Never used to change or rebuild a price.
+  if (read !== null && !expected.some((e) => fitsExpected(read, e))) {
+    const texts = pieces.map((p) => p.text);
+    const guessed = pointGuessedPricesFromText(texts).filter((e) => club === null || !fitsExpected(club, e));
+    if (guessed.some((e) => fitsExpected(read, e))) return { source: 'read', check: 'confirmed' };
+  }
+
   if (expected.length === 0) return { source: read === null ? null : 'read', check: 'no_unit_price' };
 
   const agrees = (price: number) => expected.some((e) => fitsExpected(price, e));

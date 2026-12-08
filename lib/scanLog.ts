@@ -25,6 +25,9 @@ export type DealValue = {
   qty: number | null;
   price: number | null;          // "3 for €4": 4
   pay: number | null;            // "3 for 2": 2
+  // Only with the store's club card (Lidl Plus "3 for €12"). Saved from Dec 2026;
+  // older scans don't have it, and then it isn't scored.
+  club_only?: boolean;
 } | null;
 
 // The three things the reader is judged on
@@ -54,7 +57,7 @@ export const OLD_SCAN_FRAME: PhotoFrame = { width: 1600, height: 2133 };
 
 export function dealValue(d: DealInput | null): DealValue {
   if (!d) return null;
-  return { type: d.deal_type, qty: d.deal_qty, price: d.deal_price, pay: d.deal_pay_qty };
+  return { type: d.deal_type, qty: d.deal_qty, price: d.deal_price, pay: d.deal_pay_qty, club_only: d.club_only === true };
 }
 
 // Names and dates are safe for file names; the random part avoids clashes
@@ -68,7 +71,9 @@ const sameMoney = (a: number | null, b: number | null) =>
 
 function sameDeal(a: DealValue, b: DealValue): boolean {
   if (a === null || b === null) return a === b;
-  return a.type === b.type && a.qty === b.qty && sameMoney(a.price, b.price) && a.pay === b.pay;
+  const clubKnown = typeof a.club_only === 'boolean' && typeof b.club_only === 'boolean';
+  return a.type === b.type && a.qty === b.qty && sameMoney(a.price, b.price) && a.pay === b.pay &&
+    (!clubKnown || a.club_only === b.club_only);
 }
 
 // true = right, false = wrong, null = nothing to get right (neither had one)

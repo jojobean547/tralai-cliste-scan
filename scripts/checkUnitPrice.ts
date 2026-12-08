@@ -11,7 +11,7 @@
 import type { OcrPiece } from '../lib/labelParser/extractFromOcr';
 import { parseLabel } from '../lib/labelParser/parseLabel';
 import {
-  expectedPrices, expectedPricesFromText, fitsExpected, parsePackSizes, parseUnitPrices,
+  expectedPrices, expectedPricesFromText, fitsExpected, parsePackSizes, parseUnitPrices, pointGuessedPricesFromText,
 } from '../lib/labelParser/unitPrice';
 
 let failures = 0;
@@ -22,6 +22,7 @@ function expect(what: string, actual: unknown, expected: unknown) {
 }
 const round = (x: number, d = 4) => Math.round(x * 10 ** d) / 10 ** d;
 const unit = (text: string) => parseUnitPrices([text]).map((u) => [round(u.valueEur), u.per, u.perQuantity, round(u.precisionEur, 5)]);
+const pack2 = (texts: string[]) => parsePackSizes(texts).map((p) => [round(p.quantity), p.unit] as const);
 const pack = (text: string) => parsePackSizes([text]).map((p) => [round(p.quantity), p.unit]);
 
 // ─── Unit prices, in every form seen on the labels ───
@@ -182,6 +183,15 @@ const gel = parseLabel(gelato, 'Dunnes');
 expect('"€59.99" with €17.11/kg x 350g: €5.99', [gel.standard_price, gel.price_check], [5.99, 'confirmed']);
 const noUnitGelato = parseLabel([piece('€59.99', 840, 70, 500, 380)], 'Dunnes');
 expect('…without the unit price it stays as read', noUnitGelato.standard_price, 59.99);
+
+// ---- 1.5.0, from the first fresh in-store test set ----
+const guessFits = (texts: string[], price: number) => pointGuessedPricesFromText(texts).some((e) => fitsExpected(price, e));
+expect('"€778per ka" x 500gm can confirm €3.89 (point dropped)', guessFits(['€778per ka', '500gm'], 3.89), true);
+expect('"€654/LTR" x 520MLS can confirm €3.40', guessFits(['€654/LTR', '520MLS'], 3.4), true);
+expect('"€65/KGM" x 4PK x 115GRM can confirm €2.99', guessFits(['€65/KGM', '& VAN 4PK', '115GRM'], 2.99), true);
+expect('a point guess never confirms a random price', guessFits(['€778per ka', '500gm'], 2.5), false);
+expect('"€120 per litre" is still €120 for rebuilding', round(expectedPricesFromText(['€120 per litre', '75MI'])[0].priceEur), 9);
+expect('"& VAN 4PK" + "115GRM" is also a 460g pack', pack2(['& VAN 4PK', '115GRM']).some(([q, u]) => q === 0.46 && u === 'kg'), true);
 
 console.log(failures === 0 ? '\nAll checks passed' : `\n${failures} check(s) failed`);
 if (failures > 0) process.exit(1);

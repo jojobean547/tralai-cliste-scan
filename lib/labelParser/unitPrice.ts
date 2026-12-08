@@ -194,6 +194,13 @@ export function parsePackSizes(texts: string[]): PackSize[] {
     take(METRES, (m) => add(Number(m[1]), 'metre', text));
     take(COUNT, (m) => add(Number(m[1]), 'each', text));
   }
+  // SuperValu prints "& VAN 4PK" and "115GRM" on separate lines: 4 x 115g (1.5.0).
+  // Only a pack count ("4PK", "6 pack") with exactly one weight or volume.
+  const counts = found.filter((p) => p.unit === 'each' && /\d\s*(?:pk|packs?)(?![a-z])/i.test(p.text));
+  const amounts = found.filter((p) => p.unit === 'kg' || p.unit === 'litre');
+  if (counts.length === 1 && amounts.length === 1 && counts[0].text !== amounts[0].text && counts[0].quantity > 1) {
+    add(counts[0].quantity * amounts[0].quantity, amounts[0].unit, `${counts[0].text} + ${amounts[0].text}`);
+  }
   return found;
 }
 
@@ -216,6 +223,22 @@ export function expectedPrices(unitPrices: UnitPrice[], packs: PackSize[]): Expe
 
 export function expectedPricesFromText(texts: string[]): ExpectedPrice[] {
   return expectedPrices(parseUnitPrices(texts), parsePackSizes(texts));
+}
+
+// ML Kit often drops the point in the small unit price: "€778per ka" for €7.78 per kg,
+// "€654/LTR" for €6.54, "€65/KGM" for €6.5 (1.5.0). A two- or three-figure unit price
+// with no point might be one of these, so it is also tried with the point put back.
+// These guesses are only good enough to CONFIRM a shelf price that was read; they are
+// never used to rebuild one, because "€120 per litre" (toothpaste) is real.
+export function pointGuessedPricesFromText(texts: string[]): ExpectedPrice[] {
+  const guesses: UnitPrice[] = [];
+  for (const u of parseUnitPrices(texts)) {
+    if (u.perQuantity !== 1 || !Number.isInteger(u.valueEur) || u.valueEur < 10 || u.valueEur > 999) continue;
+    if (/c\s*(?:per\s*)?[a-z]/i.test(u.text) && !/€/.test(u.text)) continue; // "32c each" is real cents
+    guesses.push({ ...u, valueEur: u.valueEur / 10, precisionEur: 0.05 });
+    guesses.push({ ...u, valueEur: u.valueEur / 100, precisionEur: 0.005 });
+  }
+  return expectedPrices(guesses, parsePackSizes(texts));
 }
 
 // Does a price fit what the small print says?

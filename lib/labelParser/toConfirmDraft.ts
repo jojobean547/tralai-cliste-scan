@@ -36,7 +36,18 @@ export function toConfirmDraft(parsed: ParseResult, store: string): ConfirmDraft
 
   // ---- Shelf price ----
   const price = parsed.standard_price;
-  const priceState: FieldState = price === null ? 'missing' : 'found';
+  let priceState: FieldState = price === null ? 'missing' : 'found';
+
+  // The parser's own check against unit price x pack size (1.5.0: shown on the card).
+  // A price that disagrees with the small print, or one worked out from it alone,
+  // is shown for checking rather than as found.
+  if (price !== null && parsed.price_check === 'mismatch') {
+    priceState = 'check';
+    notes.push("The shelf price doesn't match the price per kg / litre / item on the label. Please check it.");
+  } else if (price !== null && parsed.price_source === 'rebuilt') {
+    priceState = 'check';
+    notes.push('The big price couldn\'t be read, so this was worked out from the price per kg / litre / item. Please check it.');
+  }
 
   // Only per-kg price, no pack size, no deal: probably loose produce sold by weight
   const possiblyWeighed =

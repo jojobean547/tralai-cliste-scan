@@ -31,6 +31,11 @@
 //                                      glued on
 //   (these two only for the biggest text with a digit in it; Dunnes' "€525" is
 //    handled by its store profile in parseLabel.ts)
+// From the first fresh in-store test set (1.5.0, Dec 2026):
+//   "2 .99"           → "2.99"         Dunnes' big euros and raised cents read as one
+//                                      line with a space in it
+//   "per !itre"       → "per litre"    the l read as ! or |
+//   "2:S"             → "2'S"          the apostrophe in a count read as a colon
 
 import type { OcrPiece } from './extractFromOcr';
 
@@ -89,7 +94,10 @@ export function fixText(text: string): string {
     .replace(/^[eE](?=\s?\d)/, '€') // "E4-89", "e5.99oach", "E10 89per litre"
     .replace(/^(€\s?\d{1,2})-(\d{2})$/, '$1.$2') // "€9-00"
     .replace(/(\d\.\d{2})\s*[oe]?a?ch\b/i, '$1 each') // "5.99oach", "5.99ach"
-    .replace(/^[.,](?=\d{1,2}\.\d{2}$)/, ''); // ".5.99" (the comma already turned into a point)
+    .replace(/^[.,](?=\d{1,2}\.\d{2}$)/, '') // ".5.99" (the comma already turned into a point)
+    .replace(/^(€?\s?\d{1,3})\s+[.·](\d{2})$/, '$1.$2') // "2 .99"
+    .replace(/[!|](?=itres?\b)/gi, 'l') // "per !itre"
+    .replace(/(?<![\d.,])(\d{1,3})\s*:\s*([sS])\b/g, "$1'$2"); // "2:S"
 }
 
 
