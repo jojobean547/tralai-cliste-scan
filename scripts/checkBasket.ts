@@ -2,7 +2,7 @@
 // Run from the project folder:   npx tsx scripts/checkBasket.ts
 
 import { addLine, newLineId, readSavedBasket, removeLine, setQuantity, summarise, updateLine } from '../lib/basket';
-import { cardsWorthSwitchingOn, describeLine } from '../lib/basketDisplay';
+import { cardsWorthSwitchingOn, describeBasket, describeLine } from '../lib/basketDisplay';
 import { clubCardChoices } from '../constants/stores';
 import type { BasketItem } from '../types';
 
@@ -54,16 +54,25 @@ const tesco = item('t', {
 const without = describeLine(tesco, 2, noCard);
 expect('unnamed line is called "Item 2"', without.title, 'Item 2');
 expect('club price shown as switched off', without.clubText, '€3.00 with Tesco Clubcard, off in Settings');
-expect('club-only deal labelled', without.dealText, '2 for €5.00 · Tesco Clubcard only');
-expect('explains why the deal is not counted', without.dealNote, 'Not counted: Tesco Clubcard is off in Settings');
 expect('each price without the card', without.eachText, '€3.50 each');
 const withCard = describeLine(tesco, 2, hasCard);
 expect('with the card: club price used', [withCard.eachText, withCard.clubText], ['€3.00 each', 'Tesco Clubcard price (regular €3.50)']);
-expect('with the card, 1 of a 2-for deal: nudge to add 1 more', withCard.dealNote, 'Add 1 more to get the deal');
-const beans = describeLine(item('b', { product_name: 'Beans', quantity: 4,
-  deal: { deal_type: 'qty', deal_qty: 3, deal_pay_qty: 2, deal_price: null, club_only: false } }), 1, noCard);
-expect('3 for 2, four tins: total and saving', [beans.title, beans.dealText, beans.totalText, beans.savingText, beans.dealNote], ['Beans', '3 for 2', '€3.60', 'You save €1.20', null]);
-expect('no photo, no category: basket icon', beans.icon, { kind: 'category', name: 'basket-outline' });
+expect('with the card: club saving on the line', withCard.savingText, 'You save €0.50');
+
+// A line with a deal sits in a deal box, even on its own
+const [boxOff] = describeBasket([tesco], noCard);
+expect('club-only deal labelled on the box', boxOff.kind === 'deal' && boxOff.box.heading, '2 for €5.00 · Tesco Clubcard only');
+expect('box explains why the deal is not counted', boxOff.kind === 'deal' && boxOff.box.status, 'Not counted: Tesco Clubcard is off in Settings');
+const [boxOn] = describeBasket([tesco], hasCard);
+expect('with the card, 1 of a 2-for deal: nudge to add 1 more', boxOn.kind === 'deal' && boxOn.box.status, 'Add 1 more to get the deal');
+const beansItem = item('b', { product_name: 'Beans', quantity: 4,
+  deal: { deal_type: 'qty', deal_qty: 3, deal_pay_qty: 2, deal_price: null, club_only: false } });
+const [beansBox] = describeBasket([beansItem], noCard);
+expect('3 for 2, four tins: box', beansBox.kind === 'deal' && [beansBox.box.heading, beansBox.box.status, beansBox.box.footer, beansBox.box.totalText],
+  ['3 for 2', '✓ Deal applied · add 2 more for another', '1 free, you save €1.20', '€3.60']);
+expect('3 for 2, four tins: the line shows the full price', beansBox.kind === 'deal' && [beansBox.items[0].line.title, beansBox.items[0].line.totalText], ['Beans', '€4.80']);
+expect('a line without a deal is not in a box', describeBasket([item('n')], noCard).map((r) => r.kind), ['single']);
+expect('no photo, no category: basket icon', describeLine(beansItem, 1, noCard).icon, { kind: 'category', name: 'basket-outline' });
 expect('category picked: its icon', describeLine(item('c', { category: 'dairy_eggs' }), 1, noCard).icon, { kind: 'category', name: 'cheese' });
 expect('product photo wins over category', describeLine(item('p', { category: 'drinks', image_url: 'https://x/y.jpg' }), 1, noCard).icon, { kind: 'image', uri: 'https://x/y.jpg' });
 expect('cards worth switching on', cardsWorthSwitchingOn([tesco, item('x')], noCard), ['Tesco Clubcard']);

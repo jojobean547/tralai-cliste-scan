@@ -1,4 +1,5 @@
 import { BasketLine } from '@/components/BasketLine';
+import { DealBox } from '@/components/DealBox';
 import { StoreSheet } from '@/components/StoreSheet';
 import { AppAlert } from '@/components/ui/AppAlert';
 import { StoreBadge } from '@/components/ui/StoreBadge';
@@ -10,7 +11,7 @@ import { useClubCards } from '@/hooks/useClubCards';
 import { useFinishShop } from '@/hooks/useHistory';
 import { useStoreSwitch } from '@/hooks/useStoreSwitch';
 import { useTheme } from '@/hooks/useTheme';
-import { cardsWorthSwitchingOn, describeLine, euro } from '@/lib/basketDisplay';
+import { cardsWorthSwitchingOn, euro, type BasketRowLine } from '@/lib/basketDisplay';
 import { basketQuestion } from '@/lib/storeSwitch';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -21,7 +22,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function BasketScreen() {
   const { colors, typography, spacing } = useTheme();
-  const { items, loaded, updateQuantity, removeItem, clearBasket, total, itemCount, saving } = useBasket();
+  const { items, rows, loaded, updateQuantity, removeItem, clearBasket, total, itemCount, saving } = useBasket();
   const { hasClubCard } = useClubCards();
   const { showAlert, alertProps } = useAlert();
   const shop = useFinishShop();
@@ -95,6 +96,20 @@ export default function BasketScreen() {
   const cardsToSwitchOn = cardsWorthSwitchingOn(items, hasClubCard);
   const stores = storeSwitch.basketStores;
   const mixed = stores.length > 1; // only in a basket saved by an older version
+  const storeOf = new Map(items.map((i) => [i.id, i.store_name]));
+
+  // One product line, on its own or inside a deal box
+  const renderLine = (row: BasketRowLine, inBox: boolean) => (
+    <BasketLine
+      key={row.id}
+      line={row.line}
+      quantity={row.quantity}
+      store={mixed ? storeOf.get(row.id) : null}
+      inBox={inBox}
+      onDecrease={() => (row.quantity === 1 ? confirmRemove(row.id) : updateQuantity(row.id, row.quantity - 1))}
+      onIncrease={() => updateQuantity(row.id, row.quantity + 1)}
+    />
+  );
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
@@ -140,21 +155,18 @@ export default function BasketScreen() {
             <Text style={{ fontSize: typography.body, fontWeight: typography.semibold, color: colors.primaryGreen }}>Change store</Text>
           </Pressable>
 
+          {/* Single lines, and deal boxes holding every line on the same deal */}
           <FlatList
-            data={items}
-            keyExtractor={(item) => item.id}
+            data={rows}
+            keyExtractor={(row) => row.id}
             contentContainerStyle={{ padding: spacing.xl, gap: spacing.md }}
-            renderItem={({ item, index }) => (
-              <BasketLine
-                line={describeLine(item, index + 1, hasClubCard)}
-                quantity={item.quantity}
-                store={mixed ? item.store_name : null}
-                onDecrease={() =>
-                  item.quantity === 1 ? confirmRemove(item.id) : updateQuantity(item.id, item.quantity - 1)
-                }
-                onIncrease={() => updateQuantity(item.id, item.quantity + 1)}
-              />
-            )}
+            renderItem={({ item: row }) =>
+              row.kind === 'single' ? (
+                renderLine(row.item, false)
+              ) : (
+                <DealBox box={row.box}>{row.items.map((line) => renderLine(line, true))}</DealBox>
+              )
+            }
           />
 
           <View style={{ paddingHorizontal: spacing.xl, paddingVertical: spacing.lg, gap: spacing.sm, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>

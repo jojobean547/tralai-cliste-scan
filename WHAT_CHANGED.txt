@@ -1,14 +1,60 @@
-Store picker: the green ring hugs the pill (8 Dec 2026)
+Mixed deals: items on the same deal count together (8 Dec 2026)
 
-Unzip into the project folder and replace the file. 1 file changed.
+Unzip into the project folder and replace files. 2 new files, 8 changed.
+Nothing to install. Send it to the phone with an update as before.
 
-- components/StorePicker.tsx
-  The green ring was drawn around the whole tap area (56 points tall), so it
-  looked far bigger than the store pill. Now the ring sits just around the pill
-  and its tick. The tap area is still the same big size, it just isn't drawn.
-  Every pill has an invisible ring of the same width, so the pills don't shift
-  when the current store changes.
+WHAT IT DOES
+- Basket lines with exactly the same deal (same type, same quantity, same deal
+  price or "pay for" number, same club-only setting, same store) count together.
+  Different products share a deal, and two scans of the same label do too.
+- Till rules, as confirmed:
+  "3 for 2"   dearest first, in threes; the cheapest of each three is free;
+              leftovers (the cheapest) paid in full.
+              e.g. €3.00, €3.00, €2.50, €2.00 → €2.50 free → €8.00
+  "3 for €10" cheapest first, in threes; each three costs €10;
+              leftovers (the dearest) paid in full.
+              e.g. €3.00, €3.50, €4.00, €4.00 → €10 + €4.00 → €14.00
+  A "deal" that costs more than the items on their own isn't used (the till
+  would charge the lower price).
+- Basket screen: every item with a deal sits in a deal box, with any other
+  items on the same deal. The box shows the deal at the top
+  ("3 for 2", "2 for €5.00 · Lidl Plus only") and how it stands:
+    ✓ Deal applied / ✓ Deal applied twice
+    ✓ Deal applied · add 2 more for another
+    Add 1 more to get the deal
+    Not counted: Lidl Plus is off in Settings
+  Each line inside shows price × quantity; the bottom of the box shows the
+  saving ("1 free, you save €2.50") and the box total. The box has a green
+  border once a deal is reached. It sits where its first item was scanned, and
+  updates straight away when you tap − or +.
+- Basket total, "You save" and History all use the same figures. In History,
+  each item keeps its share of the deal, so the lines add up to the shop total.
 
-Checked: npx tsc --noEmit clean. Only the look changed, no rules.
-Send it to the phone with an update as before, then commit, e.g.
-  git commit -m "Store picker: ring around the pill, not the tap area"
+NEW FILES
+- components/DealBox.tsx        the deal box (UI only)
+- scripts/checkMixedDeals.ts    checks for the till rules, groups and boxes
+
+CHANGED FILES
+- lib/dealCalculator.ts         deal groups and the two till rules (priceBasket)
+- lib/basketDisplay.ts          box heading, status and footer; describeBasket
+- lib/basket.ts                 basket total and saving use the groups
+- lib/history.ts                finished shops use the groups
+- hooks/useBasket.tsx           hands the rows (lines and boxes) to the screen
+- components/BasketLine.tsx     a plain row inside a box; deal text moved to the box
+- app/(tabs)/basket.tsx         shows single lines and deal boxes
+- scripts/checkBasket.ts        updated for deal boxes
+- (checkBridge.ts and checkHistory.ts unchanged and still pass)
+
+CHECKED
+- Every scripts/check*.ts passes (not checkShelfBarcodes: internet only).
+- npx tsc --noEmit clean. Parser not touched: scoreParser still 202 right,
+  4 blank, 0 wrong.
+
+TO TRY ON THE PHONE
+1. Add 2 of one item and 1 of another, both "3 for 2": one box, cheapest free.
+2. Tap − on one: the box says "Add 1 more to get the deal". Tap + again.
+3. A Lidl Plus-only deal with Lidl Plus off in Settings: "Not counted".
+4. Finish shop: History total matches the basket total.
+
+Commit message:
+  Mixed deals: items on the same deal count together in deal boxes

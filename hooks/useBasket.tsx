@@ -1,11 +1,13 @@
 // The shopping basket, shared by every screen and kept on the phone between visits.
 // The rules live in lib/basket.ts and lib/dealCalculator.ts; this file only
 // holds the basket in memory, saves it, and hands it to the screens.
+// rows is the basket as the Basket screen lists it, deal boxes included
+// (lib/basketDisplay.ts).
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 import { addLine, readSavedBasket, removeLine, setQuantity, summarise, updateLine } from '../lib/basket';
-import { lineTotal } from '../lib/dealCalculator';
+import { describeBasket, type BasketRow } from '../lib/basketDisplay';
 import { moveBasket } from '../lib/storeSwitch';
 import type { BasketItem } from '../types';
 import { useClubCards } from './useClubCards';
@@ -21,7 +23,7 @@ type BasketContextType = {
   updateItem: (id: string, changes: Partial<Omit<BasketItem, 'id'>>) => void;
   moveAllTo: (store: string) => void;   // the whole basket to another store (lib/storeSwitch.ts)
   clearBasket: () => void;
-  lineTotal: (item: BasketItem) => number;  // one line, deals and club prices applied
+  rows: BasketRow[];                    // single lines and deal boxes, for the Basket screen
   total: number;
   itemCount: number;
   saving: number;                       // compared with every item at its regular shelf price
@@ -56,7 +58,7 @@ export function BasketProvider({ children }: { children: ReactNode }) {
     updateItem: (id, changes) => setItems((prev) => updateLine(prev, id, changes)),
     moveAllTo: (store) => setItems((prev) => moveBasket(prev, store)),
     clearBasket: () => setItems([]),
-    lineTotal: (item) => lineTotal(item, hasClubCard),
+    rows: describeBasket(items, hasClubCard),
     ...summarise(items, hasClubCard),
   }), [items, loaded, hasClubCard]);
 

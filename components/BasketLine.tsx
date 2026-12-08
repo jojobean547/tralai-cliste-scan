@@ -1,5 +1,7 @@
 // One line on the Basket screen. UI only: the text comes ready-made from
 // lib/basketDisplay.ts, and the buttons call back to the screen.
+// On its own it's a card; inside a deal box (components/DealBox.tsx) it's a
+// plain row, and the deal is shown once on the box.
 
 import { Card } from '@/components/ui/Card';
 import { StoreBadge } from '@/components/ui/StoreBadge';
@@ -51,11 +53,12 @@ type Props = {
   // in a basket saved by an older version of the app. Normally the store is
   // shown once, at the top of the Basket screen.
   store?: string | null;
+  inBox?: boolean;
   onDecrease: () => void;
   onIncrease: () => void;
 };
 
-export function BasketLine({ line, quantity, store, onDecrease, onIncrease }: Props) {
+export function BasketLine({ line, quantity, store, inBox = false, onDecrease, onIncrease }: Props) {
   const { colors, typography, spacing, radii } = useTheme();
 
   const slop = Math.max(0, Math.ceil((TouchTargets.minHeight - STEP_HEIGHT) / 2));
@@ -73,8 +76,9 @@ export function BasketLine({ line, quantity, store, onDecrease, onIncrease }: Pr
   const stepLabel = { fontSize: typography.heading3, fontWeight: typography.semibold, color: colors.textPrimary };
   const small = { fontSize: typography.bodySmall, color: colors.textSecondary, marginTop: spacing.xs };
 
+  const Wrapper = inBox ? View : Card;
   return (
-    <Card>
+    <Wrapper>
       <View style={{ flexDirection: 'row', gap: spacing.md }}>
         <LineIconView icon={line.icon} />
         <View style={{ flex: 1 }}>
@@ -87,10 +91,6 @@ export function BasketLine({ line, quantity, store, onDecrease, onIncrease }: Pr
 
           <Text style={small}>{line.eachText}</Text>
           {!!line.clubText && <Text style={small}>{line.clubText}</Text>}
-          {!!line.dealText && (
-            <Text style={{ ...small, color: colors.primaryGreen, fontWeight: typography.semibold }}>{line.dealText}</Text>
-          )}
-          {!!line.dealNote && <Text style={{ ...small, fontStyle: 'italic' }}>{line.dealNote}</Text>}
         </View>
       </View>
 
@@ -133,6 +133,6 @@ export function BasketLine({ line, quantity, store, onDecrease, onIncrease }: Pr
           )}
         </View>
       </View>
-    </Card>
+    </Wrapper>
   );
 }

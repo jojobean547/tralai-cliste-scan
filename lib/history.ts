@@ -11,8 +11,7 @@
 
 import type { BasketItem } from '../types';
 import { describeDeal, euro } from './basketDisplay';
-import { lineTotal } from './dealCalculator';
-import { summarise } from './basket';
+import { priceBasket } from './dealCalculator';
 
 type HasClubCard = (cardName: string) => boolean;
 
@@ -37,12 +36,13 @@ export function shopsFromBasket(items: BasketItem[], hasClubCard: HasClubCard, n
   for (const i of items) if (!stores.includes(i.store_name)) stores.push(i.store_name);
   return stores.map((store) => {
     const mine = items.filter((i) => i.store_name === store);
-    const { total, itemCount, saving } = summarise(mine, hasClubCard);
+    // Each line keeps its share of any deal it was in, so the lines add up to the total
+    const { lines, total, itemCount, saving } = priceBasket(mine, hasClubCard);
     return {
       id: makeId(),
       store,
       finished_at: now.toISOString(),
-      lines: mine.map((item) => ({ item, total: lineTotal(item, hasClubCard) })),
+      lines: lines.map((l) => ({ item: l.item, total: l.total })),
       total,
       item_count: itemCount,
       saving,

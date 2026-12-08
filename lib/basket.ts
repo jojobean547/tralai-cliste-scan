@@ -4,7 +4,7 @@
 
 import { isCategoryId } from '../constants/categories';
 import type { BasketItem } from '../types';
-import { basketTotal, lineSaving } from './dealCalculator';
+import { priceBasket } from './dealCalculator';
 
 type HasClubCard = (cardName: string) => boolean;
 
@@ -34,12 +34,10 @@ export function updateLine(items: BasketItem[], id: string, changes: Partial<Omi
   return items.map((i) => (i.id === id ? { ...i, ...changes } : i));
 }
 
+// Deal groups included: items with the same deal count together (lib/dealCalculator.ts)
 export function summarise(items: BasketItem[], hasClubCard: HasClubCard) {
-  return {
-    total: basketTotal(items, hasClubCard),
-    itemCount: items.reduce((n, i) => n + i.quantity, 0),
-    saving: Math.round(items.reduce((s, i) => s + lineSaving(i, hasClubCard), 0) * 100) / 100,
-  };
+  const { total, itemCount, saving } = priceBasket(items, hasClubCard);
+  return { total, itemCount, saving };
 }
 
 // Reads a basket saved on the phone. Anything damaged or from an older
