@@ -47,7 +47,10 @@ function LineIconView({ icon }: { icon: LineIcon }) {
 type Props = {
   line: LineDisplay;
   quantity: number;
-  store: string;
+  // Only shown when the basket holds more than one store, which only happens
+  // in a basket saved by an older version of the app. Normally the store is
+  // shown once, at the top of the Basket screen.
+  store?: string | null;
   onDecrease: () => void;
   onIncrease: () => void;
 };
@@ -79,7 +82,7 @@ export function BasketLine({ line, quantity, store, onDecrease, onIncrease }: Pr
             <Text style={{ flex: 1, fontSize: typography.body, fontWeight: typography.semibold, color: colors.textPrimary }}>
               {line.title}
             </Text>
-            <StoreBadge store={store} size="sm" />
+            {!!store && <StoreBadge store={store} size="sm" />}
           </View>
 
           <Text style={small}>{line.eachText}</Text>

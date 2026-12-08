@@ -11,6 +11,7 @@
 //   npx tsx scripts/checkScanLog.ts
 // hooks/useScanLog.ts saves the records and photos on the phone.
 
+import { clubCardFor } from '../constants/stores';
 import type { DealInput } from '../types';
 import type { OcrPiece } from './labelParser/extractFromOcr';
 import type { PhotoFrame } from './labelParser/parseLabel';
@@ -50,6 +51,11 @@ export type ScanRecord = {
   confirmed: Values;           // what the shopper added after checking
   product_name: string;
   barcode: string | null;
+  // The basket line it became (saved from Dec 2026), so moving the basket to
+  // another store can correct the store here too
+  basket_line_id?: string;
+  // The store it was first saved under, when the basket was moved afterwards
+  store_was?: string;
 };
 
 // Scans saved before 1.3.0 have no size; every app photo then was 1600 × 2133
@@ -121,6 +127,27 @@ export function tallyText(t: Tally): string {
 export function passesPriceMark(t: Tally): boolean | null {
   const s = share(t);
   return s === null ? null : s >= PRICE_PASS_MARK;
+}
+
+// A scan whose basket line was moved to another store: the store is corrected,
+// so the scorer reads it with the right store's rules. As in the basket, a store
+// that doesn't print club prices on its labels can't have a club price or a
+// club-only deal, so those are taken out of what was confirmed.
+// null when the scan isn't one of the moved lines, or is already in that store.
+export function movedRecord(r: ScanRecord, lineIds: ReadonlySet<string>, store: string): ScanRecord | null {
+  if (!r.basket_line_id || !lineIds.has(r.basket_line_id) || r.store === store) return null;
+  const keepsClub = Boolean(clubCardFor(store)?.priceOnLabel);
+  const deal = r.confirmed.deal;
+  return {
+    ...r,
+    store,
+    store_was: r.store_was ?? r.store,
+    confirmed: {
+      ...r.confirmed,
+      club_card_price: keepsClub ? r.confirmed.club_card_price : null,
+      deal: deal && !keepsClub && deal.club_only ? { ...deal, club_only: false } : deal,
+    },
+  };
 }
 
 // Reading back what was saved: anything damaged is skipped, not trusted

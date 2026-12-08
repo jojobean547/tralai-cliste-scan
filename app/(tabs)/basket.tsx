@@ -1,15 +1,21 @@
 import { BasketLine } from '@/components/BasketLine';
+import { StoreSheet } from '@/components/StoreSheet';
 import { AppAlert } from '@/components/ui/AppAlert';
+import { StoreBadge } from '@/components/ui/StoreBadge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useAlert } from '@/hooks/useAlert';
 import { useBasket } from '@/hooks/useBasket';
 import { useClubCards } from '@/hooks/useClubCards';
 import { useFinishShop } from '@/hooks/useHistory';
+import { useStoreSwitch } from '@/hooks/useStoreSwitch';
 import { useTheme } from '@/hooks/useTheme';
 import { cardsWorthSwitchingOn, describeLine, euro } from '@/lib/basketDisplay';
+import { basketQuestion } from '@/lib/storeSwitch';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -19,6 +25,29 @@ export default function BasketScreen() {
   const { hasClubCard } = useClubCards();
   const { showAlert, alertProps } = useAlert();
   const shop = useFinishShop();
+  const storeSwitch = useStoreSwitch();
+  const [storeSheetOpen, setStoreSheetOpen] = useState(false);
+
+  // The basket's store, if it was scanned under the wrong one. Asks before moving.
+  const pickBasketStore = (to: string) => {
+    setStoreSheetOpen(false);
+    const plan = storeSwitch.plan(to);
+    if (plan.kind !== 'ask') {
+      if (plan.kind === 'switch') storeSwitch.switchTo(to);
+      return;
+    }
+    const q = basketQuestion(plan, to);
+    // After the store pop-up has closed, so the two don't overlap
+    setTimeout(() =>
+      showAlert({
+        title: q.title,
+        message: q.message,
+        buttons: [
+          { text: 'Cancel', style: 'cancel' },
+          { text: q.move, onPress: () => storeSwitch.moveTo(to) },
+        ],
+      }), 0);
+  };
 
   // Saves the basket to History (one shop per store), empties it, and shows History
   const confirmFinish = () =>
@@ -64,6 +93,8 @@ export default function BasketScreen() {
   if (!loaded) return <View style={{ flex: 1, backgroundColor: colors.background }} />;
 
   const cardsToSwitchOn = cardsWorthSwitchingOn(items, hasClubCard);
+  const stores = storeSwitch.basketStores;
+  const mixed = stores.length > 1; // only in a basket saved by an older version
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
@@ -94,6 +125,21 @@ export default function BasketScreen() {
             </View>
           </View>
 
+          {/* The basket's store, tap to change it if the wrong store was picked before scanning */}
+          <Pressable
+            onPress={() => setStoreSheetOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Basket from ${stores.join(' and ')}. Tap to change the store.`}
+            style={({ pressed }) => ({
+              flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm,
+              minHeight: 56, marginHorizontal: spacing.xl, marginTop: spacing.sm, opacity: pressed ? 0.6 : 1,
+            })}
+          >
+            {stores.map((s) => <StoreBadge key={s} store={s} />)}
+            <MaterialCommunityIcons name="pencil-outline" size={22} color={colors.primaryGreen} />
+            <Text style={{ fontSize: typography.body, fontWeight: typography.semibold, color: colors.primaryGreen }}>Change store</Text>
+          </Pressable>
+
           <FlatList
             data={items}
             keyExtractor={(item) => item.id}
@@ -102,7 +148,7 @@ export default function BasketScreen() {
               <BasketLine
                 line={describeLine(item, index + 1, hasClubCard)}
                 quantity={item.quantity}
-                store={item.store_name}
+                store={mixed ? item.store_name : null}
                 onDecrease={() =>
                   item.quantity === 1 ? confirmRemove(item.id) : updateQuantity(item.id, item.quantity - 1)
                 }
@@ -134,6 +180,12 @@ export default function BasketScreen() {
           </View>
         </>
       )}
+      <StoreSheet
+        visible={storeSheetOpen}
+        current={stores.length === 1 ? stores[0] : null}
+        onPick={pickBasketStore}
+        onCancel={() => setStoreSheetOpen(false)}
+      />
       <AppAlert {...alertProps} />
     </SafeAreaView>
   );

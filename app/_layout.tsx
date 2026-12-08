@@ -2,6 +2,7 @@ import { BasketProvider } from '@/hooks/useBasket';
 import { ClubCardsProvider } from '@/hooks/useClubCards';
 import { HistoryProvider } from '@/hooks/useHistory';
 import { ThemeProvider } from '@/hooks/useTheme';
+import { TripProvider } from '@/hooks/useTrip';
 import { Stack } from 'expo-router';
 
 export default function RootLayout() {
@@ -10,7 +11,9 @@ export default function RootLayout() {
       <ClubCardsProvider>
         <BasketProvider>
           <HistoryProvider>
-            <Stack screenOptions={{ headerShown: false }} />
+            <TripProvider>
+              <Stack screenOptions={{ headerShown: false }} />
+            </TripProvider>
           </HistoryProvider>
         </BasketProvider>
       </ClubCardsProvider>

@@ -1,0 +1,59 @@
+One basket, one store: changing store mid-shop (8 Dec 2026)
+
+Unzip into the project folder (tralai-cliste-scan) and say yes to replacing files.
+5 new files, 10 changed. Nothing to install.
+
+WHAT IT DOES
+- Scan screen: tap the store at the top. The store pills appear, with your
+  current store ringed in green, and a "Stay in <store>" button to go back.
+  If the basket has items from another store, you're asked:
+    "Move your basket to Lidl?"  Cancel / Finish Dunnes Stores shop / Move to Lidl
+  A confirm card you were filling in is kept and comes back after.
+- Basket screen: the store shows once at the top with "Change store".
+  Tapping it opens the store pills; picking one asks "Move your basket to Lidl?"
+  The Scan and Basket screens always show the same store.
+- Moving keeps your confirmed prices and deals. The club card becomes the new
+  store's. Going to a store whose labels show no club prices (Aldi, Centra,
+  Spar, Dunnes) removes club prices and "club only" marks, and the question
+  says how many items that affects.
+- Test scans: the saved scans behind the moved items get the new store too,
+  so scoreScans reads them with the right store's rules. Each moved scan keeps
+  "store_was" (the store it was first saved under). Only scans saved after this
+  update can be moved: older ones don't know which basket line they became.
+- The store badge on each basket line is gone (all lines are one store). It
+  only shows if a basket saved by the old version still holds two stores;
+  Finish shop still saves those as separate shops.
+
+NEW FILES
+- lib/storeSwitch.ts            the rules: moving lines, what to ask, the wording
+- scripts/checkStoreSwitch.ts   checks for those rules
+- hooks/useTrip.tsx             the store you're in, shared by Scan and Basket
+                                (same saved key as before, tralai.trip.v1)
+- hooks/useStoreSwitch.ts       move the basket, or finish the shop, then switch
+- components/StoreSheet.tsx     the store pop-up on the Basket screen
+
+CHANGED FILES
+- app/_layout.tsx               adds TripProvider
+- app/(tabs)/index.tsx          new store-change flow and question
+- app/(tabs)/basket.tsx         "Change store" at the top, line badges hidden
+- components/StorePicker.tsx    marks the current store
+- components/BasketLine.tsx     store badge only for an old two-store basket
+- hooks/useBasket.tsx           moveAllTo
+- hooks/useScanScreen.ts        store now from useTrip; "picking" state;
+                                saves basket_line_id with each test scan
+- hooks/useScanLog.ts           moveScans
+- lib/scanLog.ts                basket_line_id, store_was, movedRecord
+- scripts/checkScanLog.ts       checks for movedRecord
+
+CHECKED
+- Every scripts/check*.ts passes (checkShelfBarcodes not run: internet only,
+  nothing it covers changed), npx tsc --noEmit clean.
+- scoreParser unchanged: shelf price 202 right, 4 blank, 0 wrong. The parser
+  wasn't touched, so scoreScans on the fresh set is unchanged too.
+
+TO TRY ON THE PHONE
+1. Pick Dunnes, scan 2 items, tap the store at the top, pick Lidl, Move.
+   Basket shows Lidl. Settings > export: those 2 scans now say Lidl.
+2. Same again but choose "Finish ... shop": History has the Dunnes shop.
+3. Basket > Change store > Aldi with a Lidl Plus item: question mentions the
+   club price being removed; the line has no Lidl Plus price after.

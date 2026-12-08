@@ -11,10 +11,11 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { StoreBadge } from '@/components/ui/StoreBadge';
 import { useAlert } from '@/hooks/useAlert';
-import { useFinishShop } from '@/hooks/useHistory';
 import { useScanScreen } from '@/hooks/useScanScreen';
+import { useStoreSwitch } from '@/hooks/useStoreSwitch';
 import { useTheme } from '@/hooks/useTheme';
 import { euro } from '@/lib/basketDisplay';
+import { scanQuestion } from '@/lib/storeSwitch';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
@@ -23,22 +24,26 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 export default function ScanScreen() {
   const { colors, typography, spacing, radii } = useTheme();
   const scan = useScanScreen();
-  const shop = useFinishShop();
+  const storeSwitch = useStoreSwitch();
   const { showAlert, alertProps } = useAlert();
 
-  // Leaving a store with its items still in the basket: offer to finish that shop first
-  const changeStore = () => {
-    if (!scan.store || !shop.stores.includes(scan.store)) {
-      scan.changeStore();
+  // A store picked after tapping the store at the top. One basket is one store,
+  // so items from another store are either moved here or finished as a shop first.
+  const pickNewStore = (to: string) => {
+    const plan = storeSwitch.plan(to);
+    if (plan.kind !== 'ask') {
+      if (plan.kind === 'switch') storeSwitch.switchTo(to);
+      scan.stopPicking();
       return;
     }
+    const q = scanQuestion(plan, to);
     showAlert({
-      title: `Finish your ${scan.store} shop?`,
-      message: `Saves ${shop.summary} to your history and empties the basket. Or keep the items and carry on in another store.`,
+      title: q.title,
+      message: q.message,
       buttons: [
-        { text: 'Finish shop', onPress: () => { shop.finish(); scan.changeStore(); } },
-        { text: 'Keep in basket', onPress: scan.changeStore },
         { text: 'Cancel', style: 'cancel' },
+        { text: q.finish, onPress: () => { storeSwitch.finishAndSwitchTo(to); scan.stopPicking(); } },
+        { text: q.move, onPress: () => { storeSwitch.moveTo(to); scan.stopPicking(); } },
       ],
     });
   };
@@ -51,9 +56,9 @@ export default function ScanScreen() {
       {/* Header: app name, and the store you're in (tap to change) */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.xl, paddingVertical: spacing.md }}>
         <Text style={{ fontSize: typography.heading2, fontWeight: typography.bold, color: colors.textPrimary }}>Tralaí Cliste</Text>
-        {!!scan.store && (
+        {!!scan.store && !scan.picking && (
           <Pressable
-            onPress={changeStore}
+            onPress={scan.startPicking}
             accessibilityRole="button"
             accessibilityLabel={`Store: ${scan.store}. Tap to change.`}
             style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 48 }}
@@ -72,7 +77,12 @@ export default function ScanScreen() {
               <Text style={{ fontSize: typography.heading3, fontWeight: typography.semibold, color: colors.textPrimary, marginVertical: spacing.sm }}>
                 Which store are you in?
               </Text>
-              <StorePicker onPick={scan.chooseStore} />
+              <StorePicker current={scan.store} onPick={scan.picking ? pickNewStore : scan.chooseStore} />
+              {scan.picking && !!scan.store && (
+                <Button variant="secondary" onPress={scan.stopPicking} style={{ marginTop: spacing.lg }}>
+                  {`Stay in ${scan.store}`}
+                </Button>
+              )}
             </Card>
           )}
 

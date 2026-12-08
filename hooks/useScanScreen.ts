@@ -1,12 +1,12 @@
-// Everything the Scan screen does: which store you're in (remembered on the phone),
-// which step you're on, and the confirm card while it's being filled in.
+// Everything the Scan screen does: which step you're on, and the confirm card
+// while it's being filled in. The store you're in is shared with the Basket
+// screen (hooks/useTrip.tsx); what changing it does is in hooks/useStoreSwitch.ts.
 // The rules themselves live in lib/confirmForm.ts. Barcode look-ups come from
 // hooks/useProductLookup.ts; what they fill in is in lib/productLookup.ts.
 // A photographed price label is read by hooks/useLabelScanner.ts; when it's added
 // to the basket, the scan is saved for testing (hooks/useScanLog.ts).
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { clubCardFor } from '../constants/stores';
 import { newLineId } from '../lib/basket';
 import { euro } from '../lib/basketDisplay';
@@ -24,17 +24,18 @@ import { useBasket } from './useBasket';
 import { useLabelScanner } from './useLabelScanner';
 import { useProductLookup } from './useProductLookup';
 import { saveScan } from './useScanLog';
-
-const STORAGE_KEY = 'tralai.trip.v1';
+import { useTrip } from './useTrip';
 
 // pickStore → ready → confirm → (Add) → ready …
+// Tapping the store at the top goes back to pickStore; a confirm card being
+// filled in stays as it is and comes back once the store is picked.
 export type ScanStep = 'pickStore' | 'ready' | 'confirm';
 
 export function useScanScreen() {
   const { addItem, itemCount, total } = useBasket();
 
-  const [store, setStore] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const { store, loaded, setStore } = useTrip();
+  const [picking, setPicking] = useState(false); // choosing a different store
   const [entering, setEntering] = useState(false);
   const [form, setForm] = useState<ConfirmForm>(emptyForm());
   const [notes, setNotes] = useState<string[]>([]);
@@ -51,23 +52,9 @@ export function useScanScreen() {
   // shopper then changes the barcode. name is null when the shopper had typed their own.
   const filledBy = useRef<{ barcode: string; name: string | null; imageUrl: string | null } | null>(null);
 
-  // Remember the store between visits to the app
-  useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((raw) => {
-        const saved = raw ? JSON.parse(raw) : null;
-        if (saved && typeof saved.store === 'string') setStore(saved.store);
-      })
-      .catch(() => {})
-      .finally(() => setLoaded(true));
-  }, []);
-  useEffect(() => {
-    if (loaded) AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ store })).catch(() => {});
-  }, [store, loaded]);
-
   const clubCard = store ? clubCardFor(store) : null;
   const check = useMemo(() => checkForm(form, clubCard), [form, clubCard]);
-  const step: ScanStep = !store ? 'pickStore' : entering ? 'confirm' : 'ready';
+  const step: ScanStep = !store || picking ? 'pickStore' : entering ? 'confirm' : 'ready';
 
   const resetCard = () => {
     setForm(emptyForm());
@@ -155,12 +142,12 @@ export function useScanScreen() {
     total,
     lastAdded,
 
+    // The very first store, when none has been picked yet
     chooseStore: (s: string) => setStore(s),
-    changeStore: () => {
-      setStore(null);
-      setEntering(false);
-      resetCard();
-    },
+    // Changing store: the screen asks what to do with the basket (useStoreSwitch)
+    picking,
+    startPicking: () => setPicking(true),
+    stopPicking: () => setPicking(false),
 
     startManualEntry: () => {
       resetCard();
@@ -236,6 +223,7 @@ export function useScanScreen() {
           confirmed: { price: item.price, club_card_price: item.club_card_price, deal: dealValue(item.deal) },
           product_name: item.product_name,
           barcode: item.barcode,
+          basket_line_id: item.id,
         }, pending.photoUri);
       }
 

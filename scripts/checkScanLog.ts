@@ -4,7 +4,7 @@
 // Checks the saved-scan rules (lib/scanLog.ts). No phone or internet needed.
 //   npx tsx scripts/checkScanLog.ts
 
-import { dealValue, newScanId, passesPriceMark, readRecord, scoreScan, summarise, tallyText, type Values } from '../lib/scanLog';
+import { dealValue, movedRecord, newScanId, passesPriceMark, readRecord, scoreScan, summarise, tallyText, type Values } from '../lib/scanLog';
 
 let failures = 0;
 function expect(what: string, actual: unknown, expected: unknown) {
@@ -53,6 +53,24 @@ const good = JSON.stringify({ id, store: 'Tesco', ocr: [], read: v(1), confirmed
 expect('reads a saved record', readRecord(good)?.id, id);
 expect('damaged file skipped', readRecord('{"id": 1'), null);
 expect('missing fields skipped', readRecord('{"id":"x","store":"Tesco"}'), null);
+
+// ─── Basket moved to another store ───
+const rec = {
+  version: 1, id: 'scan-1', created_at: '2026-12-08T10:00:00Z', store: 'Tesco', parser_version: '1.5.0',
+  ocr: [], photo: null, product_name: '', barcode: null, basket_line_id: 'line-1',
+  read: v(2, 1.5), confirmed: v(2, 1.5, { ...threeFor4, club_only: true }),
+};
+const lines = new Set(['line-1']);
+const toLidl = movedRecord(rec, lines, 'Lidl');
+expect('moved to Lidl: store corrected, old store kept', [toLidl?.store, toLidl?.store_was], ['Lidl', 'Tesco']);
+expect('moved to Lidl: club price and club-only deal kept', toLidl?.confirmed, rec.confirmed);
+expect('moved to Lidl: what was read is not changed', toLidl?.read, rec.read);
+const toAldi = movedRecord(rec, lines, 'Aldi');
+expect('moved to Aldi: no club price, deal for everyone', toAldi?.confirmed, v(2, null, { ...threeFor4, club_only: false }));
+expect('moved twice: first store still remembered', movedRecord({ ...toLidl!, basket_line_id: 'line-1' }, lines, 'Aldi')?.store_was, 'Tesco');
+expect('a scan from another line is left alone', movedRecord({ ...rec, basket_line_id: 'line-2' }, lines, 'Lidl'), null);
+expect('an older scan without a line id is left alone', movedRecord({ ...rec, basket_line_id: undefined }, lines, 'Lidl'), null);
+expect('already in that store: left alone', movedRecord(rec, lines, 'Tesco'), null);
 
 console.log(failures === 0 ? '\nAll checks passed' : `\n${failures} check(s) failed`);
 if (failures > 0) process.exit(1);

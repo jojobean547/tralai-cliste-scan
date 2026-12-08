@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 import { addLine, readSavedBasket, removeLine, setQuantity, summarise, updateLine } from '../lib/basket';
 import { lineTotal } from '../lib/dealCalculator';
+import { moveBasket } from '../lib/storeSwitch';
 import type { BasketItem } from '../types';
 import { useClubCards } from './useClubCards';
 
@@ -18,6 +19,7 @@ type BasketContextType = {
   removeItem: (id: string) => void;
   updateQuantity: (id: string, quantity: number) => void;   // 0 removes the line
   updateItem: (id: string, changes: Partial<Omit<BasketItem, 'id'>>) => void;
+  moveAllTo: (store: string) => void;   // the whole basket to another store (lib/storeSwitch.ts)
   clearBasket: () => void;
   lineTotal: (item: BasketItem) => number;  // one line, deals and club prices applied
   total: number;
@@ -52,6 +54,7 @@ export function BasketProvider({ children }: { children: ReactNode }) {
     removeItem: (id) => setItems((prev) => removeLine(prev, id)),
     updateQuantity: (id, quantity) => setItems((prev) => setQuantity(prev, id, quantity)),
     updateItem: (id, changes) => setItems((prev) => updateLine(prev, id, changes)),
+    moveAllTo: (store) => setItems((prev) => moveBasket(prev, store)),
     clearBasket: () => setItems([]),
     lineTotal: (item) => lineTotal(item, hasClubCard),
     ...summarise(items, hasClubCard),

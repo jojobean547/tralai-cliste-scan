@@ -8,7 +8,7 @@
 
 import { Directory, File, Paths } from 'expo-file-system';
 import { useCallback, useState } from 'react';
-import { readRecord, summarise, type ScanRecord, type Summary } from '../lib/scanLog';
+import { movedRecord, readRecord, summarise, type ScanRecord, type Summary } from '../lib/scanLog';
 
 const scansFolder = () => new Directory(Paths.document, 'scans');
 
@@ -48,6 +48,29 @@ export function saveScan(record: ScanRecord, photoUri: string | null) {
     file.write(JSON.stringify({ ...record, photo }));
   } catch {
     // nothing to do: the scan just isn't saved
+  }
+}
+
+// The basket was moved to another store: the scans behind those basket lines
+// are corrected to that store too. Like saving, this never gets in the way.
+export function moveScans(lineIds: string[], store: string) {
+  if (lineIds.length === 0) return;
+  const ids = new Set(lineIds);
+  try {
+    const dir = scansFolder();
+    if (!dir.exists) return;
+    for (const item of dir.list()) {
+      if (!(item instanceof File) || !item.name.endsWith('.json')) continue;
+      try {
+        const r = readRecord(item.textSync());
+        const moved = r ? movedRecord(r, ids, store) : null;
+        if (moved) item.write(JSON.stringify(moved));
+      } catch {
+        // a damaged file is left as it is
+      }
+    }
+  } catch {
+    // nothing to do: the scans keep their old store
   }
 }
 
