@@ -1,5 +1,5 @@
 // The coloured store pills. UI only.
-// The store you're in now, if any, has a green ring and a tick.
+// The store you're in now, if any, has a green ring around its pill and a tick.
 
 import { StoreBadge } from '@/components/ui/StoreBadge';
 import { STORES } from '@/constants/stores';
@@ -26,20 +26,25 @@ export function StorePicker({ onPick, current = null }: Props) {
             accessibilityRole="button"
             accessibilityState={{ selected: isCurrent }}
             accessibilityLabel={isCurrent ? `${store}, the store you're in now` : `I'm in ${store}`}
-            style={({ pressed }) => ({
-              minHeight: TouchTargets.minHeight,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: spacing.xs,
-              paddingHorizontal: isCurrent ? spacing.xs : 0,
-              borderRadius: radii.pill,
-              borderWidth: isCurrent ? 2 : 0,
-              borderColor: colors.primaryGreen,
-              opacity: pressed ? 0.6 : 1,
-            })}
+            // The tap area is tall for older shoppers but invisible; only the pill shows
+            style={({ pressed }) => ({ minHeight: TouchTargets.minHeight, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
           >
-            <StoreBadge store={store} />
-            {isCurrent && <MaterialCommunityIcons name="check" size={22} color={colors.primaryGreen} />}
+            {/* The ring hugs the pill of the store you're in now */}
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: spacing.xs,
+                padding: 2,
+                paddingRight: isCurrent ? spacing.sm : 2,
+                borderRadius: radii.pill,
+                borderWidth: 2,
+                borderColor: isCurrent ? colors.primaryGreen : 'transparent',
+              }}
+            >
+              <StoreBadge store={store} style={{ alignSelf: 'center' }} />
+              {isCurrent && <MaterialCommunityIcons name="check" size={22} color={colors.primaryGreen} />}
+            </View>
           </Pressable>
         );
       })}
