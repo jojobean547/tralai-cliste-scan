@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Tralaí Cliste Contributors
 //
 // The only file that talks to Open Food Facts over the internet.
-// It asks the food database first, then beauty, then household products,
+// It asks the food database first, then beauty, then household products, then pet food,
 // and stops at the first match. The reading and tidying rules are in
 // lib/openFoodFacts.ts.
 //
@@ -69,7 +69,7 @@ async function askOne(host: string, source: ProductSource, barcode: string): Pro
   return askOnce(host, source, barcode);
 }
 
-// Food first, then beauty, then household. The food database decides:
+// Food first, then beauty, then household, then pet food. The food database decides:
 // if it couldn't answer, the result is 'unavailable'. If it answered "not found"
 // and a later one couldn't answer, the result is still 'notFound', since
 // groceries are almost always in the food database.

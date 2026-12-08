@@ -27,6 +27,7 @@ import { useBarcodeScanner } from './useBarcodeScanner';
 import { useBasket } from './useBasket';
 import { useLabelScanner } from './useLabelScanner';
 import { useNameMemory } from './useNameMemory';
+import { usePhotoFill } from './usePhotoFill';
 import { useProductLookup } from './useProductLookup';
 import { saveScan } from './useScanLog';
 import { useTrip } from './useTrip';
@@ -64,6 +65,7 @@ export function useScanScreen() {
   // a remembered name for a barcode scanned afterwards may still replace it
   const autoName = useRef<string | null>(null);
   const names = useNameMemory();
+  const photos = usePhotoFill();
 
   const clubCard = store ? clubCardFor(store) : null;
   const check = useMemo(() => checkForm(form, clubCard), [form, clubCard]);
@@ -110,6 +112,7 @@ export function useScanScreen() {
     if (!store) return;
     const found = names.recall({ barcode, store, readName: '' });
     if (!found) return;
+    if (found.imageUrl) setForm((prev) => (prev.imageUrl ? prev : { ...prev, imageUrl: found.imageUrl }));
     if (form.name.trim() !== '' && form.name !== autoName.current) return;
     autoName.current = found.name;
     setForm((prev) => ({ ...prev, name: found.name }));
@@ -154,7 +157,7 @@ export function useScanScreen() {
     const remembered = store ? names.recall({ barcode: scan.barcode, store, readName: scan.readName }) : null;
     if (remembered) {
       autoName.current = remembered.name;
-      setForm({ ...scan.form, name: remembered.name });
+      setForm({ ...scan.form, name: remembered.name, imageUrl: scan.form.imageUrl ?? remembered.imageUrl });
       setNotes([NAME_FROM_MEMORY, ...scan.notes.filter((n) => n !== NAME_FROM_LABEL)]);
     } else {
       autoName.current = scan.readName || null;
@@ -253,7 +256,10 @@ export function useScanScreen() {
       addItem(item);
 
       // Remember the name, so next time it's filled in as the shopper left it
-      names.remember({ barcode: item.barcode, store, readName: pendingScan.current?.scan.readName ?? '', name: item.product_name });
+      const readName = pendingScan.current?.scan.readName ?? '';
+      names.remember({ barcode: item.barcode, store, readName, name: item.product_name, imageUrl: item.image_url });
+      // Added before its photo arrived: the photo goes onto the basket line when it comes
+      if (!item.image_url) photos.fillLine(item, readName);
 
       // Save the scan with what was actually added: that's the right answer for testing
       const pending = pendingScan.current;

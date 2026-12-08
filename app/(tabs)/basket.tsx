@@ -9,6 +9,7 @@ import { useAlert } from '@/hooks/useAlert';
 import { useBasket } from '@/hooks/useBasket';
 import { useClubCards } from '@/hooks/useClubCards';
 import { useFinishShop } from '@/hooks/useHistory';
+import { useFillMissingPhotos } from '@/hooks/usePhotoFill';
 import { useStoreSwitch } from '@/hooks/useStoreSwitch';
 import { useTheme } from '@/hooks/useTheme';
 import { cardsWorthSwitchingOn, euro, type BasketRowLine } from '@/lib/basketDisplay';
@@ -27,6 +28,7 @@ export default function BasketScreen() {
   const { showAlert, alertProps } = useAlert();
   const shop = useFinishShop();
   const storeSwitch = useStoreSwitch();
+  useFillMissingPhotos(); // lines without a photo get another try in the background
   const [storeSheetOpen, setStoreSheetOpen] = useState(false);
 
   // The basket's store, if it was scanned under the wrong one. Asks before moving.

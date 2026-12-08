@@ -7,14 +7,15 @@
 //   npx tsx scripts/checkOff.ts
 // services/productService.ts makes the actual calls.
 
-// The three open databases, asked in this order. They all run the same software,
+// The four open databases, asked in this order. They all run the same software,
 // so the address and the reply look the same for each.
-export type ProductSource = 'openfoodfacts' | 'openbeautyfacts' | 'openproductsfacts';
+export type ProductSource = 'openfoodfacts' | 'openbeautyfacts' | 'openproductsfacts' | 'openpetfoodfacts';
 
 export const OFF_HOSTS: { host: string; source: ProductSource }[] = [
   { host: 'world.openfoodfacts.org', source: 'openfoodfacts' },
   { host: 'world.openbeautyfacts.org', source: 'openbeautyfacts' },
   { host: 'world.openproductsfacts.org', source: 'openproductsfacts' },
+  { host: 'world.openpetfoodfacts.org', source: 'openpetfoodfacts' }, // pet food (Dec 2026)
 ];
 
 // Only ask for what the app uses, so the reply stays small on weak signal

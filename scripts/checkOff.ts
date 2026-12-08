@@ -6,7 +6,7 @@
 
 import type { ConfirmForm } from '../lib/confirmForm';
 import {
-  addToCache, isFresh, parseProductReply, productUrl, readCache, tidyName,
+  addToCache, isFresh, OFF_HOSTS, parseProductReply, productUrl, readCache, tidyName,
   type LookupProduct, type ProductCache,
 } from '../lib/openFoodFacts';
 import { applyProduct, lookupMessage, lookupTone, nameForCard, type LookupStatus } from '../lib/productLookup';
@@ -117,6 +117,9 @@ check('barcode cleaned up', filled.barcodeText, '5000157024671');
 check('price left alone', filled.priceText, '1.29');
 check('a name on the card is kept', applyProduct({ ...blankForm(), name: 'Beans' }, p!).name, 'Beans');
 check('no photo keeps the old one', applyProduct({ ...blankForm(), imageUrl: 'https://old.jpg' }, make({ product_name: 'X' })).imageUrl, 'https://old.jpg');
+
+// ─── The four databases, in order ───
+check('food, beauty, household, then pet food', OFF_HOSTS.map((h) => h.source), ['openfoodfacts', 'openbeautyfacts', 'openproductsfacts', 'openpetfoodfacts']);
 
 // ─── Messages ───
 const statuses: LookupStatus[] = ['idle', 'loading', 'found', 'suggested', 'notFound', 'unavailable', 'invalid'];

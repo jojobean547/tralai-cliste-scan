@@ -8,6 +8,9 @@
 // comes back as 'suggested' rather than 'found': the same number can be a
 // different product elsewhere, so the shopper confirms it first.
 // hooks/useScanScreen.ts uses this; the confirm card never calls it directly.
+// lookUpProduct() is the same look-up without anything on screen, for photos filled
+// in the background (hooks/usePhotoFill.ts). Both share one cache, and a barcode
+// already being looked up isn't asked for twice.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useRef, useState } from 'react';
@@ -18,28 +21,55 @@ import { fetchProduct } from '../services/productService';
 
 const STORAGE_KEY = 'tralai.products.v1';
 
+// ─── The look-up itself, shared ───
+
+let cache: ProductCache | null = null; // read from the phone once
+const inFlight = new Map<string, Promise<LookupAnswer>>();
+
+async function loadCache(): Promise<ProductCache> {
+  if (cache) return cache;
+  try {
+    cache = readCache(await AsyncStorage.getItem(STORAGE_KEY));
+  } catch {
+    cache = {};
+  }
+  return cache;
+}
+
+async function remember(p: LookupProduct) {
+  cache = addToCache(await loadCache(), p);
+  AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cache)).catch(() => {});
+}
+
+export type LookupAnswer = { kind: 'found'; product: LookupProduct } | { kind: 'notFound' } | { kind: 'unavailable' };
+
+// The cache first, then the four open databases. barcode: already checked and normalised.
+export function lookUpProduct(barcode: string): Promise<LookupAnswer> {
+  const running = inFlight.get(barcode);
+  if (running) return running;
+  const job = (async (): Promise<LookupAnswer> => {
+    const cached = (await loadCache())[barcode] ?? null;
+    if (cached && isFresh(cached, new Date())) return { kind: 'found', product: cached };
+    const result = await fetchProduct(barcode);
+    if (result.kind === 'found') {
+      remember(result.product);
+      return { kind: 'found', product: result.product };
+    }
+    if (result.kind === 'unavailable' && cached) return { kind: 'found', product: cached }; // old, but better than nothing
+    return { kind: result.kind };
+  })().finally(() => inFlight.delete(barcode));
+  inFlight.set(barcode, job);
+  return job;
+}
+
+// ─── The look-up on the confirm card ───
+
 export function useProductLookup() {
   const [status, setStatus] = useState<LookupStatus>('idle');
   const [product, setProduct] = useState<LookupProduct | null>(null);
 
   const busy = useRef(false);                     // one look-up at a time
   const ticket = useRef(0);                       // ignores an answer that arrives after reset
-  const cache = useRef<ProductCache | null>(null); // read from the phone once
-
-  const loadCache = async (): Promise<ProductCache> => {
-    if (cache.current) return cache.current;
-    try {
-      cache.current = readCache(await AsyncStorage.getItem(STORAGE_KEY));
-    } catch {
-      cache.current = {};
-    }
-    return cache.current;
-  };
-
-  const remember = async (p: LookupProduct) => {
-    cache.current = addToCache(await loadCache(), p);
-    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cache.current)).catch(() => {});
-  };
 
   // Returns the product when found, otherwise null (the status says why)
   const lookUp = useCallback(async (barcodeText: string): Promise<LookupProduct | null> => {
@@ -66,16 +96,8 @@ export function useProductLookup() {
     };
 
     try {
-      const cached = (await loadCache())[barcode] ?? null;
-      if (cached && isFresh(cached, new Date())) return finish(foundAs, cached);
-
-      const result = await fetchProduct(barcode);
-      if (result.kind === 'found') {
-        remember(result.product);
-        return finish(foundAs, result.product);
-      }
-      if (result.kind === 'unavailable' && cached) return finish(foundAs, cached); // old, but better than nothing
-      return finish(result.kind, null);
+      const answer = await lookUpProduct(barcode);
+      return answer.kind === 'found' ? finish(foundAs, answer.product) : finish(answer.kind, null);
     } finally {
       if (mine === ticket.current) busy.current = false;
     }

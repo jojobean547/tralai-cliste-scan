@@ -7,7 +7,7 @@
 
 import { NAME_FROM_LABEL, scanToForm } from '../lib/labelScan';
 import type { OcrPiece } from '../lib/labelParser/extractFromOcr';
-import { readSavedNames, recallName, rememberName, type NameMemory } from '../lib/nameMemory';
+import { readSavedNames, recallName, rememberName, rememberPhoto, type NameMemory } from '../lib/nameMemory';
 
 let failures = 0;
 function expect(what: string, actual: unknown, expected: unknown) {
@@ -21,7 +21,7 @@ let mem: NameMemory = {};
 
 // ─── By barcode ───
 mem = rememberName(mem, { barcode: '5000157024671', store: 'Tesco', readName: 'Heinz Beanz 415g', name: 'Heinz Baked Beans 415g' }, now);
-expect('same barcode, any store', recallName(mem, { barcode: '5000157024671', store: 'Lidl', readName: '' }), { name: 'Heinz Baked Beans 415g', by: 'barcode' });
+expect('same barcode, any store', recallName(mem, { barcode: '5000157024671', store: 'Lidl', readName: '' }), { name: 'Heinz Baked Beans 415g', by: 'barcode', imageUrl: null });
 expect('spaces in the barcode don\'t matter', recallName(mem, { barcode: '5000 1570 24671', store: 'Tesco', readName: '' })?.name, 'Heinz Baked Beans 415g');
 expect('another barcode: nothing', recallName(mem, { barcode: '5011069164584', store: 'Tesco', readName: '' }), null);
 
@@ -32,7 +32,7 @@ expect("shop's own code, another shop: nothing", recallName(mem, { barcode: '205
 
 // ─── By label (no barcode) ───
 mem = rememberName(mem, { barcode: null, store: 'SuperValu', readName: 'Gnale Fresh Milk Plastic 2l', name: 'Golden Vale Fresh Milk 2l' }, now);
-expect('same label read the same way, same store', recallName(mem, { barcode: null, store: 'SuperValu', readName: 'GNALE FRESH MILK PLASTIC 2L' }), { name: 'Golden Vale Fresh Milk 2l', by: 'label' });
+expect('same label read the same way, same store', recallName(mem, { barcode: null, store: 'SuperValu', readName: 'GNALE FRESH MILK PLASTIC 2L' }), { name: 'Golden Vale Fresh Milk 2l', by: 'label', imageUrl: null });
 expect('same label, another store: nothing', recallName(mem, { barcode: null, store: 'Dunnes Stores', readName: 'Gnale Fresh Milk Plastic 2l' }), null);
 expect('"Dunnes Stores" and "Dunnes" are the same store',
   recallName(rememberName({}, { barcode: null, store: 'Dunnes Stores', readName: 'Siucra Sugar 3kg', name: 'Siúcra Sugar 3kg' }, now), { barcode: null, store: 'Dunnes', readName: 'Siucra Sugar 3kg' })?.name, 'Siúcra Sugar 3kg');
@@ -49,9 +49,20 @@ let many: NameMemory = {};
 for (let i = 0; i < 5; i++) many = rememberName(many, { barcode: null, store: 'Lidl', readName: `item number ${i}`, name: `Item ${i}` }, new Date(now.getTime() + i * 1000), 3);
 expect('only the most recent are kept', Object.values(many).map((e) => e.name).sort(), ['Item 2', 'Item 3', 'Item 4']);
 
+// ─── Photos kept with the names ───
+let pics: NameMemory = rememberName({}, { barcode: '5011069164584', store: 'Centra', readName: 'Galtee Value Smoke Rash', name: 'Galtee Rashers', imageUrl: 'https://img/a.jpg' }, now);
+expect('photo comes back with the name', recallName(pics, { barcode: null, store: 'Centra', readName: 'Galtee Value Smoke Rash' })?.imageUrl, 'https://img/a.jpg');
+pics = rememberName(pics, { barcode: '5011069164584', store: 'Centra', readName: 'Galtee Value Smoke Rash', name: 'Galtee Rashers 300g', imageUrl: null }, now);
+expect('a photo remembered before is kept when there is none this time', recallName(pics, { barcode: '5011069164584', store: 'Centra', readName: '' }), { name: 'Galtee Rashers 300g', by: 'barcode', imageUrl: 'https://img/a.jpg' });
+let later = rememberName({}, { barcode: null, store: 'Lidl', readName: 'Sunflower Seed Mix', name: 'Alesto Sunflower Seed Mix 250g' }, now);
+later = rememberPhoto(later, { barcode: null, store: 'Lidl', readName: 'Sunflower Seed Mix', imageUrl: 'https://img/b.jpg' });
+expect('a photo found later is added to the name remembered', recallName(later, { barcode: null, store: 'Lidl', readName: 'Sunflower Seed Mix' })?.imageUrl, 'https://img/b.jpg');
+expect('a photo alone is not remembered without a name', rememberPhoto({}, { barcode: '5011069164584', store: 'Lidl', readName: 'x y z', imageUrl: 'https://img/c.jpg' }), {});
+
 // ─── Saved on the phone ───
 expect('reads back what was saved', readSavedNames(JSON.stringify(mem)), mem);
 expect('damaged entries skipped', readSavedNames('{"a":{"name":"X","at":"2026"},"b":{"name":3},"c":null}'), { a: { name: 'X', at: '2026' } });
+expect('photo read back', readSavedNames(JSON.stringify(pics)), pics);
 expect('unreadable: empty', [readSavedNames('nope'), readSavedNames(null), readSavedNames('[1]')], [{}, {}, {}]);
 
 // ─── The name on a scanned label's card ───

@@ -1,57 +1,44 @@
-Confirm card rebuild: quick card, check card, Add bar, camera for the next label
-(8 Dec 2026)
+Photos filled in the background, and Open Pet Food Facts (8 Dec 2026)
 
-Unzip into the project folder and replace files. 4 new files, 5 changed.
+Unzip into the project folder and replace files. 1 new file, 9 changed.
 Nothing to install. Send it to the phone with an update as before.
 
-WHAT IT DOES
-- Quick card, when everything on the label was read cleanly (option A: the price
-  was read and nothing was flagged). One screen, no scrolling:
-    photo or category icon, the name with a pencil (tap to fix it there),
-    the price big, the deal and club price in a line under it, How many,
-    and "Change something" for the full card.
-- Check card, when something is unsure or missing, or the price is typed in:
-  the unsure part comes first, open, with its note; the rest are one-line
-  summaries with "Change". Barcode, Scan/Look up, photo, category and "what the
-  camera read" are folded under "More".
-- Add bar: Cancel and a big "Add to basket" stay at the bottom of the screen
-  on both cards, so there's no scrolling to find them.
-- After adding a scanned label, the camera opens straight away for the next one,
-  with "✓ <name>, €<price>" at the top. The camera's Cancel reads "Done".
-  (Typed-in items go back to the Scan screen as before.)
-- If Add finds something missing, the check card opens with that part showing.
+WHAT IT DOES (nothing to tap)
+1. Added before the photo arrived: the look-up carries on after "Add to basket",
+   and the photo goes onto the basket line when it comes.
+2. The photo is remembered with the name: a product bought before gets its photo
+   back next time, even from a label without a barcode (like the name does).
+3. No signal at the time: basket lines with a barcode but no photo get another
+   try each time the Basket opens (once per line while the app is running).
+- A shop's own code is never filled in this way: it still needs "Use this" on
+  the card, as the same number can be another product elsewhere.
+- Look-ups now ask four open databases: Open Food Facts, Open Beauty Facts,
+  Open Products Facts, then Open Pet Food Facts.
+- The card and the background share one cache, and the same barcode is never
+  looked up twice at once.
 
-ON YOUR 70 IN-STORE SCANS
-- 63 would get the quick card, 7 the check card.
-- None of the 63 quick cards has a wrong price: all 3 wrong or missing prices
-  were flagged, so they'd get the check card.
-  (npx tsx scripts\checkConfirmView.ts "<scans folder>" shows this.)
-
-NEW FILES
-- lib/confirmView.ts            which card, which parts open, what the lines say
-- components/QuickCard.tsx      the quick card (UI only)
-- components/AddBar.tsx         Cancel + Add to basket at the bottom (UI only)
-- scripts/checkConfirmView.ts   checks for the above
+NEW FILE
+- hooks/usePhotoFill.ts          the background photos (basket line, Basket retry)
 
 CHANGED FILES
-- components/ConfirmCard.tsx    now the check card: open parts first, summaries
-                                with "Change", "More" folded; buttons moved out
-- components/LabelCamera.tsx    "✓ added" line and "Done" when opened for the next label
-- app/(tabs)/index.tsx          quick or check card, the Add bar
-- hooks/useScanScreen.ts        card plan; camera for the next label after adding
-- lib/labelScan.ts              passes on what was read cleanly and what wasn't
+- lib/openFoodFacts.ts           fourth database: Open Pet Food Facts
+- services/productService.ts     comments for the fourth database
+- hooks/useProductLookup.ts      the look-up shared with the background (lookUpProduct)
+- lib/nameMemory.ts              photo kept with the name (rememberPhoto)
+- hooks/useNameMemory.ts         one shared copy for the whole app
+- hooks/useScanScreen.ts         remembered photo on the card; photo after Add
+- app/(tabs)/basket.tsx          missing photos tried again when the Basket opens
+- scripts/checkNameMemory.ts     checks for photos with names
+- scripts/checkOff.ts            check for the four databases
 
 CHECKED
 - Every scripts/check*.ts passes (not checkShelfBarcodes: internet only),
-  npx tsc --noEmit clean. Prices and names unchanged: scoreParser 202 right,
-  scoreNames 182 of 206, scoreScans 67 of 70.
+  npx tsc --noEmit clean. Prices and names unchanged.
 
-TO TRY IN STORE
-1. Scan a clean label: quick card, no scrolling, Add, camera opens again.
-2. Tap the pencil, fix the name, Add.
-3. "Change something": the full card with summary rows; tap Change on one.
-4. A label with a flagged price: check card with the price open first.
-5. Done on the camera: back to the Scan screen with the basket total.
+TO TRY
+1. Scan a Dunnes label with a barcode and tap Add straight away: the photo turns
+   up on the basket line a moment later.
+2. Scan the same product again another day: name and photo come back.
 
 Commit message:
-  Confirm card rebuild: quick card for clean reads, check card, Add bar, camera for the next label
+  Photos filled in the background; Open Pet Food Facts as a fourth database
