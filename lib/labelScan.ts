@@ -8,6 +8,7 @@
 // hooks/useLabelScanner.ts takes the photo and runs ML Kit.
 
 import { formFromDraft, type ConfirmForm } from './confirmForm';
+import type { ScanStates } from './confirmView';
 import type { OcrPiece } from './labelParser/extractFromOcr';
 import { findBarcodes } from './labelParser/findBarcode';
 import { labelName } from './labelParser/labelName';
@@ -20,6 +21,7 @@ export type LabelScan = {
   notes: string[];          // shown on the confirm card
   barcode: string | null;   // the product barcode printed on the label, if any
   readName: string;         // the product name read from the label ('' if none), already on the card
+  state: ScanStates;        // what was read cleanly, and what needs checking (lib/confirmView.ts)
   readText: string;         // everything that was read, one piece per line, for checking
   parserVersion: string;
   pieces: OcrPiece[];       // what was read, kept for the saved scan (lib/scanLog.ts)
@@ -49,6 +51,7 @@ export function scanToForm(pieces: OcrPiece[], store: string, frame?: PhotoFrame
     notes,
     barcode,
     readName,
+    state: draft.state,
     readText: pieces.map((p) => p[1]).join('\n'),
     parserVersion: PARSER_VERSION,
     pieces,

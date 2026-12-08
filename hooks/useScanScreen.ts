@@ -20,6 +20,7 @@ import { barcodeKind } from '../lib/barcode';
 import type { LabelScan } from '../lib/labelScan';
 import type { LookupProduct } from '../lib/openFoodFacts';
 import { dealValue, newScanId, SCAN_RECORD_VERSION } from '../lib/scanLog';
+import { addedLine, cardSummary, planCard, planFromErrors, type CardField, type CardPlan } from '../lib/confirmView';
 import { NAME_FROM_LABEL, NAME_FROM_MEMORY } from '../lib/labelScan';
 import { applyProduct, lookupMessage, lookupTone, nameForCard } from '../lib/productLookup';
 import { useBarcodeScanner } from './useBarcodeScanner';
@@ -48,6 +49,10 @@ export function useScanScreen() {
   // How the card was filled: from a label photo, or typed in
   const [source, setSource] = useState<'scan' | 'manual'>('manual');
   const [readText, setReadText] = useState<string | null>(null); // what the camera read
+  // Quick card or check card, and which fields are open (lib/confirmView.ts)
+  const [plan, setPlan] = useState<CardPlan>(planCard(null, null));
+  // Shown on the camera when it opens for the next label straight after adding
+  const [cameraNote, setCameraNote] = useState<string | null>(null);
   // The scan behind the card, saved for testing once the item is added
   const pendingScan = useRef<{ scan: LabelScan; photoUri: string } | null>(null);
 
@@ -71,6 +76,7 @@ export function useScanScreen() {
     lookup.reset();
     filledBy.current = null;
     autoName.current = null;
+    setPlan(planCard(null, null));
     setSource('manual');
     setReadText(null);
     pendingScan.current = null;
@@ -157,7 +163,9 @@ export function useScanScreen() {
     }
     setSource('scan');
     setReadText(scan.readText);
+    setPlan(planCard(scan.state, clubCard));
     setLastAdded(null);
+    setCameraNote(null);
     setEntering(true);
     if (scan.barcode) lookUpBarcode(scan.barcode);
   });
@@ -180,6 +188,7 @@ export function useScanScreen() {
 
     startManualEntry: () => {
       resetCard();
+      setPlan(planCard(null, clubCard));
       setLastAdded(null);
       setEntering(true);
     },
@@ -188,10 +197,11 @@ export function useScanScreen() {
       resetCard();
     },
 
-    scanLabel: label.open,
+    scanLabel: () => { setCameraNote(null); label.open(); },
     labelCameraOpen: label.isOpen,
     onLabelPhoto: label.onPhoto,
-    closeLabelCamera: label.close,
+    closeLabelCamera: () => { setCameraNote(null); label.close(); },
+    cameraNote,
     readingLabel: label.reading,
     labelMessage: label.message,
     labelCameraBlocked: label.cameraBlocked,
@@ -201,6 +211,11 @@ export function useScanScreen() {
 
     form,
     notes,
+    // The card's layout and wording
+    cardPlan: plan,
+    summary: cardSummary(form, clubCard),
+    openField: (f: CardField) => setPlan((p) => ({ ...p, open: p.open.includes(f) ? p.open : [...p.open, f] })),
+    showFullCard: () => setPlan((p) => ({ ...p, mode: 'check' })),
     errors: (showErrors ? check.errors : {}) as FormErrors,
     setField,
     chooseDeal: (choice: DealChoice) => setForm((prev) => chooseDealRule(prev, choice)),
@@ -230,7 +245,9 @@ export function useScanScreen() {
       if (!store) return false;
       const item = formToBasketItem(form, store, clubCard, newLineId(), source);
       if (!item) {
+        // Something's missing: the check card, with those fields open
         setShowErrors(true);
+        setPlan((p) => planFromErrors(p, check.errors));
         return false;
       }
       addItem(item);
@@ -261,8 +278,14 @@ export function useScanScreen() {
       }
 
       setLastAdded(`${item.product_name || 'Item'} added, ${euro(item.price)}${item.quantity > 1 ? ` × ${item.quantity}` : ''}`);
+      const fromScan = source === 'scan';
       setEntering(false);
       resetCard();
+      // After a scanned label, the camera opens straight away for the next one
+      if (fromScan) {
+        setCameraNote(addedLine(item.product_name, item.price, item.quantity));
+        label.open();
+      }
       return true;
     },
   };

@@ -1,62 +1,57 @@
-Product name from the label, on the confirm card (8 Dec 2026, parser 1.6.0)
+Confirm card rebuild: quick card, check card, Add bar, camera for the next label
+(8 Dec 2026)
 
-Unzip into the project folder and replace files. 5 new files, 9 changed.
+Unzip into the project folder and replace files. 4 new files, 5 changed.
 Nothing to install. Send it to the phone with an update as before.
 
 WHAT IT DOES
-- After a label photo, the name box is filled in: brand + name + size from the
-  same label as the price ("Clonakilty GF Kitchen Apple Tart 650g"), ALL CAPITALS
-  made normal, abbreviations left as printed. Note on the card:
-  "Name read from the label. Please check."
-- A name you've added before wins: remembered by the barcode (printed on the label
-  or scanned; a shop's own code only in that shop), or by store + the name as read
-  when there's no barcode. Note: "Name you used last time for this product."
-  So "Gnale Fresh Milk Plastic 2l" in SuperValu only needs fixing once.
-- Scanning a product barcode later also fills in a name you used before for it,
-  unless you've typed your own.
-- Open Food Facts now only brings the photo; it never changes the name.
-  Messages: "Found it. Photo added." / "...not in Open Food Facts yet, so there's
-  no photo."
-- Test-mode scans also save the name read (read_name), for scoring names later.
-- Names you add are kept on the phone under a new key, tralai.names.v1
-  (the newest 2000).
+- Quick card, when everything on the label was read cleanly (option A: the price
+  was read and nothing was flagged). One screen, no scrolling:
+    photo or category icon, the name with a pencil (tap to fix it there),
+    the price big, the deal and club price in a line under it, How many,
+    and "Change something" for the full card.
+- Check card, when something is unsure or missing, or the price is typed in:
+  the unsure part comes first, open, with its note; the rest are one-line
+  summaries with "Change". Barcode, Scan/Look up, photo, category and "what the
+  camera read" are folded under "More".
+- Add bar: Cancel and a big "Add to basket" stay at the bottom of the screen
+  on both cards, so there's no scrolling to find them.
+- After adding a scanned label, the camera opens straight away for the next one,
+  with "✓ <name>, €<price>" at the top. The camera's Cancel reads "Done".
+  (Typed-in items go back to the Scan screen as before.)
+- If Add finds something missing, the check card opens with that part showing.
 
-SCORES
-- Development labels: 182 of 206 good (88%). Aldi 81%, Centra 71%, Dunnes 94%,
-  Lidl 82%, SuperValu 98%, Tesco 96%.
-- In-store test set (70 scans, checked against the photos): right label every
-  time; 62 of 67 usable as is or with a small edit.
-- Prices unchanged: scoreParser 202 right, 4 blank, 0 wrong; scoreScans on the
-  70-scan set 67 of 70.
+ON YOUR 70 IN-STORE SCANS
+- 63 would get the quick card, 7 the check card.
+- None of the 63 quick cards has a wrong price: all 3 wrong or missing prices
+  were flagged, so they'd get the check card.
+  (npx tsx scripts\checkConfirmView.ts "<scans folder>" shows this.)
 
 NEW FILES
-- lib/labelParser/labelName.ts   reads the name from the label
-- lib/nameMemory.ts              names confirmed before (rules)
-- hooks/useNameMemory.ts         keeps them on the phone
-- scripts/scoreNames.ts          scores names (dev set, or a scans folder)
-- scripts/checkNameMemory.ts     checks for the name memory and the card's name
+- lib/confirmView.ts            which card, which parts open, what the lines say
+- components/QuickCard.tsx      the quick card (UI only)
+- components/AddBar.tsx         Cancel + Add to basket at the bottom (UI only)
+- scripts/checkConfirmView.ts   checks for the above
 
 CHANGED FILES
-- lib/labelParser/parseLabel.ts  1.6.0: says where the chosen price sits (price_box)
-- lib/labelParser/toConfirmDraft.ts  comment only
-- lib/labelScan.ts               puts the name read on the card, with its note
-- lib/productLookup.ts           Open Food Facts: photo only, new messages
-- lib/scanLog.ts                 read_name on saved scans
-- hooks/useScanScreen.ts         name from memory or label; remembers names added
-- scripts/checkOff.ts            updated for photo-only look-ups
-- parser-data/ground_truth.csv   Aldi_001 and Aldi_006: weight_volume "4 pack"
-- parser-data/ground_truth_changes.md  logged
+- components/ConfirmCard.tsx    now the check card: open parts first, summaries
+                                with "Change", "More" folded; buttons moved out
+- components/LabelCamera.tsx    "✓ added" line and "Done" when opened for the next label
+- app/(tabs)/index.tsx          quick or check card, the Add bar
+- hooks/useScanScreen.ts        card plan; camera for the next label after adding
+- lib/labelScan.ts              passes on what was read cleanly and what wasn't
 
 CHECKED
 - Every scripts/check*.ts passes (not checkShelfBarcodes: internet only),
-  npx tsc --noEmit clean.
+  npx tsc --noEmit clean. Prices and names unchanged: scoreParser 202 right,
+  scoreNames 182 of 206, scoreScans 67 of 70.
 
-TO TRY ON THE PHONE
-1. Scan a label: the name is filled in with "Name read from the label".
-2. Fix a word in the name, add it. Scan the same label again: your name comes
-   back with "Name you used last time for this product."
-3. Scan a product barcode on a label without one: the photo appears, the
-   name stays.
+TO TRY IN STORE
+1. Scan a clean label: quick card, no scrolling, Add, camera opens again.
+2. Tap the pencil, fix the name, Add.
+3. "Change something": the full card with summary rows; tap Change on one.
+4. A label with a flagged price: check card with the price open first.
+5. Done on the camera: back to the Scan screen with the basket total.
 
 Commit message:
-  Product name from the shelf label, remembered once corrected (parser 1.6.0)
+  Confirm card rebuild: quick card for clean reads, check card, Add bar, camera for the next label

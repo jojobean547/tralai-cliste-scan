@@ -2,9 +2,11 @@
 // Photograph the price label (read on the phone by ML Kit), or type the price in.
 // The product barcode can also be scanned with the camera.
 
+import { AddBar } from '@/components/AddBar';
 import { BarcodeScanner } from '@/components/BarcodeScanner';
 import { ConfirmCard } from '@/components/ConfirmCard';
 import { LabelCamera } from '@/components/LabelCamera';
+import { QuickCard } from '@/components/QuickCard';
 import { StorePicker } from '@/components/StorePicker';
 import { AppAlert } from '@/components/ui/AppAlert';
 import { Button } from '@/components/ui/Button';
@@ -138,7 +140,22 @@ export default function ScanScreen() {
             </>
           )}
 
-          {scan.step === 'confirm' && !!scan.store && (
+          {/* Quick card when everything was read cleanly; the full card otherwise */}
+          {scan.step === 'confirm' && !!scan.store && scan.cardPlan.mode === 'quick' && (
+            <QuickCard
+              store={scan.store}
+              summary={scan.summary}
+              name={scan.form.name}
+              imageUrl={scan.form.imageUrl}
+              category={scan.form.category}
+              quantity={scan.form.quantity}
+              onChangeName={(t) => scan.setField('name', t)}
+              onChangeQuantity={(q) => scan.setField('quantity', q)}
+              onChangeSomething={scan.showFullCard}
+            />
+          )}
+
+          {scan.step === 'confirm' && !!scan.store && scan.cardPlan.mode === 'check' && (
             <ConfirmCard
               title={scan.fromScan ? 'Check the label' : 'Add an item'}
               form={scan.form}
@@ -149,8 +166,9 @@ export default function ScanScreen() {
               showClubPrice={!!scan.clubCard?.priceOnLabel}
               onChange={scan.setField}
               onChooseDeal={scan.chooseDeal}
-              onCancel={scan.cancelEntry}
-              onAdd={scan.addToBasket}
+              open={scan.cardPlan.open}
+              summary={scan.summary}
+              onOpen={scan.openField}
               lookupStatus={scan.lookupStatus}
               lookupMessage={scan.lookupMessage}
               onLookUp={scan.lookUpBarcode}
@@ -166,6 +184,9 @@ export default function ScanScreen() {
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* Cancel and Add to basket, always in reach while a card is open */}
+      {scan.step === 'confirm' && <AddBar onCancel={scan.cancelEntry} onAdd={scan.addToBasket} />}
 
       {/* Running basket total; tap to open the basket */}
       {scan.step !== 'confirm' && scan.itemCount > 0 && (
@@ -189,7 +210,7 @@ export default function ScanScreen() {
       <BarcodeScanner visible={scan.scannerOpen} onScanned={scan.onBarcodeScanned} onCancel={scan.closeScanner} />
 
       {/* Full-screen camera for the price label */}
-      <LabelCamera visible={scan.labelCameraOpen} onPhoto={scan.onLabelPhoto} onCancel={scan.closeLabelCamera} />
+      <LabelCamera visible={scan.labelCameraOpen} onPhoto={scan.onLabelPhoto} onCancel={scan.closeLabelCamera} note={scan.cameraNote} />
       <AppAlert {...alertProps} />
     </SafeAreaView>
   );
