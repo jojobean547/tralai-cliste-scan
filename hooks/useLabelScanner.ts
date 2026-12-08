@@ -4,18 +4,19 @@
 // Scanning a shelf price label: asks for the camera, opens the label camera
 // (components/LabelCamera.tsx), cuts the photo to the box the shopper checked,
 // shrinks it, reads it with ML Kit on the phone (no internet needed), and hands
-// back a filled-in confirm card.
+// back a filled-in confirm card. The same photo is also checked for barcode stripes
+// (the product's barcode printed on the label), which beat reading the tiny digits.
 // What happens to what was read is in lib/labelScan.ts.
 // hooks/useScanScreen.ts uses this.
 
 import { recognizeText } from '@infinitered/react-native-mlkit-text-recognition';
-import { useCameraPermissions } from 'expo-camera';
+import { scanFromURLAsync, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 import { mlKitToOcr } from '../lib/labelParser/fromMlKit';
-import { scanToForm, type LabelScan } from '../lib/labelScan';
+import { scanToForm, type LabelScan, type StripeBarcode } from '../lib/labelScan';
 import { cameraMessage, type CameraAccess } from '../lib/scanner';
 import type { LabelPhoto } from '../lib/cropBox';
 
@@ -23,6 +24,20 @@ import type { LabelPhoto } from '../lib/cropBox';
 export const READ_WIDTH = 1600;
 
 const READ_FAILED = "Couldn't read the photo. Please try again, or type the price in.";
+
+// Barcodes in the stripes on the photo. Never in the way: no stripes, or any
+// problem, just means the printed digits are used instead.
+async function readStripes(uri: string): Promise<StripeBarcode[]> {
+  try {
+    const found = await scanFromURLAsync(uri, ['ean13', 'ean8', 'upc_a']);
+    return found.map((b) => ({
+      data: b.data,
+      box: b.bounds ? { x: b.bounds.origin.x, y: b.bounds.origin.y, width: b.bounds.size.width, height: b.bounds.size.height } : null,
+    }));
+  } catch {
+    return [];
+  }
+}
 
 // photoUri: the photo as it was read (shrunk), for saving with the scan
 export function useLabelScanner(store: string | null, onScanned: (scan: LabelScan, photoUri: string) => void) {
@@ -72,7 +87,7 @@ export function useLabelScanner(store: string | null, onScanned: (scan: LabelSca
         frame = { width: saved.width, height: saved.height };
       }
       const result = await recognizeText(uri);
-      const scan = scanToForm(mlKitToOcr(result), store, frame);
+      const scan = scanToForm(mlKitToOcr(result), store, frame, await readStripes(uri));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       latest.current(scan, uri);
     } catch {

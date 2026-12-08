@@ -53,6 +53,9 @@ export type ScanRecord = {
   barcode: string | null;
   // The name the label reader read (saved from parser 1.6.0), for scoring names
   read_name?: string;
+  // The barcode from the label (saved from Dec 2026): what the stripes and the
+  // printed digits each gave, and which one was used
+  barcode_read?: { stripes: string[]; digits: string | null; used: 'stripes' | 'digits' | null };
   // The basket line it became (saved from Dec 2026), so moving the basket to
   // another store can correct the store here too
   basket_line_id?: string;

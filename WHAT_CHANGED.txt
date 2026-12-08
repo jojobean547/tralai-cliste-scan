@@ -1,20 +1,37 @@
-Check card: no Category section; Scan barcode above the barcode box (8 Dec 2026)
+Label barcode from the stripes (8 Dec 2026)
 
-Unzip into the project folder and replace the file. 1 file changed.
+Unzip into the project folder and replace files. 5 files changed.
+Nothing to install (expo-camera is already in the app). Send an update as before.
+Works together with check-card-tidy.zip (different files): unzip both.
 
-- components/ConfirmCard.tsx
-  Under "More":
-  - The Category section is gone. Items without a photo show the general basket
-    icon, as before when no category was picked.
-  - "Scan barcode" is now a full-size button above the barcode box, the usual
-    way. Below the box: "Or type the numbers under the barcode, then tap
-    Look up", with the Look up button under it.
-  - "More" now says "barcode, photo".
+WHAT IT DOES
+- After a label photo, the phone also reads the barcode stripes on the same photo
+  (the camera's own barcode reader, on the phone, no internet).
+- The barcode used: the stripes first (they carry a check digit, so a misread is
+  rejected), then the printed digits as before. With the barcode found, the photo
+  is looked up straight away, in the background.
+- If the photo caught two labels, the stripes nearest the price are used.
+- Test-mode scans now save what each way found (barcode_read: stripes, digits,
+  and which one was used), so the next in-store test shows how well it works.
 
-components/CategoryPicker.tsx is no longer used. It can stay for now (it does no
-harm), or be deleted.
+WHY: on your 70 in-store scans (estimated with an open-source barcode reader on
+the saved photos), the barcode was found on 37 labels with stripes + digits,
+against 22 with the digits alone: Dunnes 25 of 32, SuperValu 8 of 9, Centra 3 of 6,
+Aldi 1 of 7, Lidl 0 of 16 (Lidl's labels don't carry the product barcode).
+The phone's reader may do a little better or worse: the next test will tell.
 
-Checked: every scripts/check*.ts passes, npx tsc --noEmit clean.
+CHANGED FILES
+- hooks/useLabelScanner.ts   reads the stripes on the label photo
+- lib/labelScan.ts           stripes first, digits as fallback (chooseStripeBarcode)
+- lib/scanLog.ts             barcode_read on saved scans
+- hooks/useScanScreen.ts     saves barcode_read with the scan
+- scripts/checkLabelScan.ts  checks for choosing the barcode
+
+CHECKED: every scripts/check*.ts passes, npx tsc --noEmit clean, prices unchanged.
+
+TO TRY: scan a Dunnes label with stripes (e.g. the Duck Spring Rolls). Under
+"Change something" > More, the barcode box should be filled in, and the photo
+should appear on the card or basket line.
 
 Commit message:
-  Check card: Category removed, Scan barcode above the barcode box
+  Read the label barcode from its stripes, digits as fallback

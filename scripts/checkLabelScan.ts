@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import type { OcrPiece } from '../lib/labelParser/extractFromOcr';
 import { fixReadings, fixText, mlKitToOcr, type MlLine, type MlRect, type MlText } from '../lib/labelParser/fromMlKit';
 import { parseLabel } from '../lib/labelParser/parseLabel';
-import { scanToForm } from '../lib/labelScan';
+import { chooseStripeBarcode, scanToForm } from '../lib/labelScan';
 import { readCsv } from './csv';
 
 let failures = 0;
@@ -135,6 +135,20 @@ console.log(`\n  Shelf price unchanged by the conversion: ${same} of ${images.le
 console.log(`  Shelf price right: ${rightBefore} before, ${rightAfter} after`);
 expect('conversion keeps the shelf price on at least 97% of labels', same / images.length >= 0.97, true);
 expect('conversion does not lower the price score', rightAfter >= rightBefore - 2, true);
+
+// ---- The barcode: stripes first, then the printed digits ----
+const priceBox = { x0: 600, y0: 300, x1: 900, y1: 450 };
+const stripe = (data: string, x: number, y: number) => ({ data, box: { x, y, width: 200, height: 60 } });
+expect('stripes: a valid barcode', chooseStripeBarcode([stripe('5099874353768', 100, 500)], priceBox), '5099874353768');
+expect('stripes: a bad check digit is ignored', chooseStripeBarcode([stripe('5099874353769', 100, 500)], priceBox), null);
+expect('stripes: 12-digit UPC-A gets its leading 0', chooseStripeBarcode([stripe('089870293781', 100, 500)], priceBox), '0089870293781');
+expect('stripes: two labels in the photo, the one nearest the price',
+  chooseStripeBarcode([stripe('5011056021913', 1500, 1500), stripe('5099874353768', 650, 480)], priceBox), '5099874353768');
+const labelPieces = [p('Dunnes Large Duck', 300, 20, 600, 60), p('Spring Rolls 200gms', 300, 70, 620, 110), p('€3.49', 400, 220, 600, 300), p('5022056921912', 70, 260, 200, 275)];
+const withStripes = scanToForm(labelPieces, 'Dunnes Stores', undefined, [stripe('5099874353768', 70, 270)]);
+expect('stripes win over misread digits', [withStripes.barcode, withStripes.form.barcodeText, withStripes.barcodeRead.used], ['5099874353768', '5099874353768', 'stripes']);
+const noStripes = scanToForm(labelPieces, 'Dunnes Stores');
+expect('no stripes: the digits', [noStripes.barcode, noStripes.barcodeRead], ['5022056921912', { stripes: [], digits: '5022056921912', used: 'digits' }]);
 
 console.log(failures === 0 ? '\nAll checks passed' : `\n${failures} check(s) failed`);
 if (failures > 0) process.exit(1);

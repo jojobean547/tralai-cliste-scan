@@ -279,6 +279,7 @@ export function useScanScreen() {
           product_name: item.product_name,
           barcode: item.barcode,
           read_name: pending.scan.readName,
+          barcode_read: pending.scan.barcodeRead,
           basket_line_id: item.id,
         }, pending.photoUri);
       }
