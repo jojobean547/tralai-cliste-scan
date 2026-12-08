@@ -51,6 +51,8 @@ export type ScanRecord = {
   confirmed: Values;           // what the shopper added after checking
   product_name: string;
   barcode: string | null;
+  // The name the label reader read (saved from parser 1.6.0), for scoring names
+  read_name?: string;
   // The basket line it became (saved from Dec 2026), so moving the basket to
   // another store can correct the store here too
   basket_line_id?: string;

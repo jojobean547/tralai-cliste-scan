@@ -111,11 +111,11 @@ check('two-word brand, nothing shared', nameForCard(make({ product_name: 'Simply
 
 // ─── Filling the card ───
 const filled = applyProduct({ ...blankForm(), barcodeText: '5000 1570 24671', priceText: '1.29' }, p!);
-check('empty name filled in', filled.name, 'Heinz Baked Beans in Tomato Sauce 415 g');
+check('the name is never filled in (photo only)', filled.name, '');
 check('photo filled in', filled.imageUrl, p!.image_url);
 check('barcode cleaned up', filled.barcodeText, '5000157024671');
 check('price left alone', filled.priceText, '1.29');
-check('typed name kept', applyProduct({ ...blankForm(), name: 'Beans' }, p!).name, 'Beans');
+check('a name on the card is kept', applyProduct({ ...blankForm(), name: 'Beans' }, p!).name, 'Beans');
 check('no photo keeps the old one', applyProduct({ ...blankForm(), imageUrl: 'https://old.jpg' }, make({ product_name: 'X' })).imageUrl, 'https://old.jpg');
 
 // ─── Messages ───

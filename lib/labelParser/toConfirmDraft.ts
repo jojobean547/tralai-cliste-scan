@@ -15,7 +15,7 @@ export type FieldState = 'found' | 'check' | 'missing' | 'none';
 
 export type ConfirmDraft = {
   store: string;
-  product_name: string;            // left empty: OCR product names are too noisy to pre-fill
+  product_name: string;            // left empty here; lib/labelScan.ts fills in the name read by labelName.ts
   price: number | null;
   club_card_price: number | null;
   club_card_name: string | null;

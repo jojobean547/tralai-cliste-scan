@@ -31,7 +31,12 @@ export type ParseResult = ParsedLabel & {
   //   not_checked    the price was rebuilt from the unit price alone, so nothing else
   //                  could check it
   price_check: PriceCheck;
+  // Where the shelf price chosen sits in the photo (1.6.0), so the product name can be
+  // read from the same label (lib/labelParser/labelName.ts). null when no price was read.
+  price_box: PriceBox | null;
 };
+
+export type PriceBox = { x0: number; y0: number; x1: number; y1: number };
 
 export type PriceSource = 'read' | 'rebuilt_with_cents' | 'rebuilt' | null;
 export type PriceCheck = 'confirmed' | 'mismatch' | 'no_unit_price' | 'not_checked';
@@ -48,7 +53,9 @@ export type PriceCheck = 'confirmed' | 'mismatch' | 'no_unit_price' | 'not_check
 // price with its point dropped ("€778per ka") can confirm a shelf price; "4PK" + "115GRM"
 // on separate lines is a 460g pack. The confirm card now shows the unit-price check.
 // ML Kit reading fixes for "2 .99", "per !itre" and "2:S" in fromMlKit.ts.
-export const PARSER_VERSION = '1.5.0';
+// 1.6.0: no price rule change; says where the chosen price sits (price_box), so the
+// product name is read from the same label (labelName.ts). Saved scans keep the name read.
+export const PARSER_VERSION = '1.6.0';
 
 // The photo's size, when the label was photographed in the app (1.3.0). Photos taken in
 // store often catch a second label, or a price on the packaging, above or below the one
@@ -535,7 +542,14 @@ export function parseLabel(ocrResult: OcrPiece[], store: string, frame?: PhotoFr
   const { source, check } = checkWithUnitPrice(output, pieces, others);
 
   const dealSeen = output.deal_type !== null;
-  return { ...output, deal_qty_hint: dealSeen ? null : dealQtyHint, price_source: source, price_check: check };
+  // The piece showing the final shelf price (Centra's "Each" rule may have swapped it),
+  // nearest the one first chosen; the one first chosen if the price was worked out
+  const shown = chosenPiece && output.standard_price !== null
+    ? pieces.filter((p) => piecePrice(p) === output.standard_price)
+    : [];
+  const boxPiece = shown.length > 0 && chosenPiece ? minBy(shown, (p) => Math.hypot(p.cx - chosenPiece!.cx, p.cy - chosenPiece!.cy)) : chosenPiece;
+  const price_box = boxPiece ? { x0: boxPiece.x0, y0: boxPiece.y0, x1: boxPiece.x1, y1: boxPiece.y1 } : null;
+  return { ...output, deal_qty_hint: dealSeen ? null : dealQtyHint, price_source: source, price_check: check, price_box };
 }
 
 // Unit price x pack size gives what the shelf price should be (within rounding).

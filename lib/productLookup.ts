@@ -2,7 +2,10 @@
 // Copyright (C) 2026 Tralaí Cliste Contributors
 //
 // What a barcode look-up does to the confirm card, and the messages the shopper
-// sees. Plain functions, tested on the computer:
+// sees. Since Dec 2026 a look-up only brings the product's photo: the name comes
+// from the shelf label, or from a name the shopper confirmed before
+// (lib/labelParser/labelName.ts, lib/nameMemory.ts). nameForCard is still used to
+// show which product a shop's own code may be, before "Use this". Plain functions, tested on the computer:
 //   npx tsx scripts/checkOff.ts
 // hooks/useScanScreen.ts calls these; hooks/useProductLookup.ts does the look-up.
 
@@ -76,12 +79,11 @@ export function nameForCard(p: LookupProduct): string {
   return parts.join(' ');
 }
 
-// Fill the card from a look-up. A name the shopper already typed is kept;
-// the photo and the cleaned-up barcode always come from the look-up.
+// Fill the card from a look-up: the photo and the cleaned-up barcode only.
+// The name is left as it is.
 export function applyProduct(form: ConfirmForm, p: LookupProduct): ConfirmForm {
   return {
     ...form,
-    name: form.name.trim() !== '' ? form.name : nameForCard(p),
     imageUrl: p.image_url ?? form.imageUrl,
     barcodeText: p.barcode,
   };
@@ -90,11 +92,11 @@ export function applyProduct(form: ConfirmForm, p: LookupProduct): ConfirmForm {
 export function lookupMessage(status: LookupStatus): string | null {
   switch (status) {
     case 'found':
-      return 'Found it. Check the name below.';
+      return 'Found it. Photo added.';
     case 'notFound':
-      return "This product isn't in Open Food Facts yet. You can type the name yourself.";
+      return "This product isn't in Open Food Facts yet, so there's no photo.";
     case 'unavailable':
-      return "Couldn't reach the product database. Check your signal and try again, or type the name yourself.";
+      return "Couldn't reach the product database for a photo. Check your signal and try again.";
     case 'invalid':
       return 'Check the barcode numbers first.';
     case 'suggested':

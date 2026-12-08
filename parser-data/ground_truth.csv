@@ -1,10 +1,10 @@
 ﻿image_filename,store,standard_price,clubcard_price,has_clubcard_price,deal_type,deal_qty,deal_price,unit_price,unit,brand,item_name,weight_volume,deposit_price,notes,dev_set
-Aldi_001.jpg,Aldi,1.29,,FALSE,,,,0.323,per unit,Nature's Pick,Peaches,,,"Nature's Pick, Peaches, 4 Pack",TRUE
+Aldi_001.jpg,Aldi,1.29,,FALSE,,,,0.323,per unit,Nature's Pick,Peaches,4 pack,,"Nature's Pick, Peaches, 4 Pack",TRUE
 Aldi_002.jpg,Aldi,1.49,,FALSE,,,,4.52,per L,The Juice Company,Orange / Apple Juice,330ml,0.15,"The Juice Company, Orange / Apple Juice, Not from concentrate, 330ml",TRUE
 Aldi_003.jpg,Aldi,0.99,,FALSE,,,,3.96,per L,Barissimo,Ready To Drink Coffee Latte Light Macchiato,250ml,,"Barissimo, Ready To Drink Coffee, Latte Light Macchiato, 250ml",FALSE
 Aldi_004.jpg,Aldi,1.19,,FALSE,,,,2.98,per kg,Nature's Pick,Plums,400g,,"Nature's Pick, Plums, 400g",FALSE
 Aldi_005.jpg,Aldi,1.19,,FALSE,,,,2.98,per kg,Nature's Pick,Plums,400g,,"Nature's Pick, Plums, 400g",FALSE
-Aldi_006.jpg,Aldi,1.29,,FALSE,,,,0.323,per unit,Nature's Pick,Peaches,,,"Nature's Pick, Peaches, 4 Pack",FALSE
+Aldi_006.jpg,Aldi,1.29,,FALSE,,,,0.323,per unit,Nature's Pick,Peaches,4 pack,,"Nature's Pick, Peaches, 4 Pack",FALSE
 Aldi_007.jpg,Aldi,2.89,,FALSE,,,,23.12,per kg,Specially Selected,Raspberries,125g,,"Specially Selected, Raspberries, 125g",FALSE
 Aldi_008.jpg,Aldi,2.99,,FALSE,,,,15.33,per kg,Free From,Gluten Free Cakes Butterfly/ Mini Muffins,195g,,"Free From, Gluten Free Cakes, Butterfly/ Mini Muffins, 195g",FALSE
 Aldi_009.jpg,Aldi,1.79,,FALSE,,,,12.61,per kg,Free From,Gluten Free Creams Cookies & Cream/ Vanilla,142g/ 160g,,"Free From, Gluten Free Creams Cookies & Cream/ Vanilla, 142g/ 160g",FALSE

@@ -1,60 +1,62 @@
-Mixed deals: items on the same deal count together (8 Dec 2026)
+Product name from the label, on the confirm card (8 Dec 2026, parser 1.6.0)
 
-Unzip into the project folder and replace files. 2 new files, 8 changed.
+Unzip into the project folder and replace files. 5 new files, 9 changed.
 Nothing to install. Send it to the phone with an update as before.
 
 WHAT IT DOES
-- Basket lines with exactly the same deal (same type, same quantity, same deal
-  price or "pay for" number, same club-only setting, same store) count together.
-  Different products share a deal, and two scans of the same label do too.
-- Till rules, as confirmed:
-  "3 for 2"   dearest first, in threes; the cheapest of each three is free;
-              leftovers (the cheapest) paid in full.
-              e.g. €3.00, €3.00, €2.50, €2.00 → €2.50 free → €8.00
-  "3 for €10" cheapest first, in threes; each three costs €10;
-              leftovers (the dearest) paid in full.
-              e.g. €3.00, €3.50, €4.00, €4.00 → €10 + €4.00 → €14.00
-  A "deal" that costs more than the items on their own isn't used (the till
-  would charge the lower price).
-- Basket screen: every item with a deal sits in a deal box, with any other
-  items on the same deal. The box shows the deal at the top
-  ("3 for 2", "2 for €5.00 · Lidl Plus only") and how it stands:
-    ✓ Deal applied / ✓ Deal applied twice
-    ✓ Deal applied · add 2 more for another
-    Add 1 more to get the deal
-    Not counted: Lidl Plus is off in Settings
-  Each line inside shows price × quantity; the bottom of the box shows the
-  saving ("1 free, you save €2.50") and the box total. The box has a green
-  border once a deal is reached. It sits where its first item was scanned, and
-  updates straight away when you tap − or +.
-- Basket total, "You save" and History all use the same figures. In History,
-  each item keeps its share of the deal, so the lines add up to the shop total.
+- After a label photo, the name box is filled in: brand + name + size from the
+  same label as the price ("Clonakilty GF Kitchen Apple Tart 650g"), ALL CAPITALS
+  made normal, abbreviations left as printed. Note on the card:
+  "Name read from the label. Please check."
+- A name you've added before wins: remembered by the barcode (printed on the label
+  or scanned; a shop's own code only in that shop), or by store + the name as read
+  when there's no barcode. Note: "Name you used last time for this product."
+  So "Gnale Fresh Milk Plastic 2l" in SuperValu only needs fixing once.
+- Scanning a product barcode later also fills in a name you used before for it,
+  unless you've typed your own.
+- Open Food Facts now only brings the photo; it never changes the name.
+  Messages: "Found it. Photo added." / "...not in Open Food Facts yet, so there's
+  no photo."
+- Test-mode scans also save the name read (read_name), for scoring names later.
+- Names you add are kept on the phone under a new key, tralai.names.v1
+  (the newest 2000).
+
+SCORES
+- Development labels: 182 of 206 good (88%). Aldi 81%, Centra 71%, Dunnes 94%,
+  Lidl 82%, SuperValu 98%, Tesco 96%.
+- In-store test set (70 scans, checked against the photos): right label every
+  time; 62 of 67 usable as is or with a small edit.
+- Prices unchanged: scoreParser 202 right, 4 blank, 0 wrong; scoreScans on the
+  70-scan set 67 of 70.
 
 NEW FILES
-- components/DealBox.tsx        the deal box (UI only)
-- scripts/checkMixedDeals.ts    checks for the till rules, groups and boxes
+- lib/labelParser/labelName.ts   reads the name from the label
+- lib/nameMemory.ts              names confirmed before (rules)
+- hooks/useNameMemory.ts         keeps them on the phone
+- scripts/scoreNames.ts          scores names (dev set, or a scans folder)
+- scripts/checkNameMemory.ts     checks for the name memory and the card's name
 
 CHANGED FILES
-- lib/dealCalculator.ts         deal groups and the two till rules (priceBasket)
-- lib/basketDisplay.ts          box heading, status and footer; describeBasket
-- lib/basket.ts                 basket total and saving use the groups
-- lib/history.ts                finished shops use the groups
-- hooks/useBasket.tsx           hands the rows (lines and boxes) to the screen
-- components/BasketLine.tsx     a plain row inside a box; deal text moved to the box
-- app/(tabs)/basket.tsx         shows single lines and deal boxes
-- scripts/checkBasket.ts        updated for deal boxes
-- (checkBridge.ts and checkHistory.ts unchanged and still pass)
+- lib/labelParser/parseLabel.ts  1.6.0: says where the chosen price sits (price_box)
+- lib/labelParser/toConfirmDraft.ts  comment only
+- lib/labelScan.ts               puts the name read on the card, with its note
+- lib/productLookup.ts           Open Food Facts: photo only, new messages
+- lib/scanLog.ts                 read_name on saved scans
+- hooks/useScanScreen.ts         name from memory or label; remembers names added
+- scripts/checkOff.ts            updated for photo-only look-ups
+- parser-data/ground_truth.csv   Aldi_001 and Aldi_006: weight_volume "4 pack"
+- parser-data/ground_truth_changes.md  logged
 
 CHECKED
-- Every scripts/check*.ts passes (not checkShelfBarcodes: internet only).
-- npx tsc --noEmit clean. Parser not touched: scoreParser still 202 right,
-  4 blank, 0 wrong.
+- Every scripts/check*.ts passes (not checkShelfBarcodes: internet only),
+  npx tsc --noEmit clean.
 
 TO TRY ON THE PHONE
-1. Add 2 of one item and 1 of another, both "3 for 2": one box, cheapest free.
-2. Tap − on one: the box says "Add 1 more to get the deal". Tap + again.
-3. A Lidl Plus-only deal with Lidl Plus off in Settings: "Not counted".
-4. Finish shop: History total matches the basket total.
+1. Scan a label: the name is filled in with "Name read from the label".
+2. Fix a word in the name, add it. Scan the same label again: your name comes
+   back with "Name you used last time for this product."
+3. Scan a product barcode on a label without one: the photo appears, the
+   name stays.
 
 Commit message:
-  Mixed deals: items on the same deal count together in deal boxes
+  Product name from the shelf label, remembered once corrected (parser 1.6.0)

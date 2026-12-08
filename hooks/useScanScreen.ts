@@ -5,6 +5,8 @@
 // hooks/useProductLookup.ts; what they fill in is in lib/productLookup.ts.
 // A photographed price label is read by hooks/useLabelScanner.ts; when it's added
 // to the basket, the scan is saved for testing (hooks/useScanLog.ts).
+// The name: a name the shopper confirmed before (hooks/useNameMemory.ts) wins,
+// otherwise the name read from the label. Open Food Facts only brings the photo.
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { clubCardFor } from '../constants/stores';
@@ -18,10 +20,12 @@ import { barcodeKind } from '../lib/barcode';
 import type { LabelScan } from '../lib/labelScan';
 import type { LookupProduct } from '../lib/openFoodFacts';
 import { dealValue, newScanId, SCAN_RECORD_VERSION } from '../lib/scanLog';
+import { NAME_FROM_LABEL, NAME_FROM_MEMORY } from '../lib/labelScan';
 import { applyProduct, lookupMessage, lookupTone, nameForCard } from '../lib/productLookup';
 import { useBarcodeScanner } from './useBarcodeScanner';
 import { useBasket } from './useBasket';
 import { useLabelScanner } from './useLabelScanner';
+import { useNameMemory } from './useNameMemory';
 import { useProductLookup } from './useProductLookup';
 import { saveScan } from './useScanLog';
 import { useTrip } from './useTrip';
@@ -48,9 +52,13 @@ export function useScanScreen() {
   const pendingScan = useRef<{ scan: LabelScan; photoUri: string } | null>(null);
 
   const lookup = useProductLookup();
-  // What the last look-up filled in, so it can be taken back out if the
-  // shopper then changes the barcode. name is null when the shopper had typed their own.
-  const filledBy = useRef<{ barcode: string; name: string | null; imageUrl: string | null } | null>(null);
+  // The photo the last look-up filled in, so it can be taken back out if the
+  // shopper then changes the barcode
+  const filledBy = useRef<{ barcode: string; imageUrl: string | null } | null>(null);
+  // A name the app filled in (from the label or remembered), not typed by the shopper:
+  // a remembered name for a barcode scanned afterwards may still replace it
+  const autoName = useRef<string | null>(null);
+  const names = useNameMemory();
 
   const clubCard = store ? clubCardFor(store) : null;
   const check = useMemo(() => checkForm(form, clubCard), [form, clubCard]);
@@ -62,6 +70,7 @@ export function useScanScreen() {
     setShowErrors(false);
     lookup.reset();
     filledBy.current = null;
+    autoName.current = null;
     setSource('manual');
     setReadText(null);
     pendingScan.current = null;
@@ -79,58 +88,78 @@ export function useScanScreen() {
         setForm((prev) => ({
           ...prev,
           barcodeText: String(value),
-          name: filled.name !== null && prev.name === filled.name ? '' : prev.name,
           imageUrl: filled.imageUrl !== null && prev.imageUrl === filled.imageUrl ? null : prev.imageUrl,
         }));
         return;
       }
     }
+    // A name the shopper types is theirs from then on
+    if (key === 'name') autoName.current = null;
     setForm((prev) => ({ ...prev, [key]: value }));
   }, [resetLookup]);
 
-  // text and currentName are passed in after a camera scan, when the form on
-  // screen hasn't caught up yet; a tap on "Look up" uses what's on the card
-  const fillFrom = (p: LookupProduct, currentName: string) => {
-    const keptOwnName = currentName.trim() !== '';
-    filledBy.current = { barcode: p.barcode, name: keptOwnName ? null : nameForCard(p), imageUrl: p.image_url };
+  // A name confirmed before for this barcode replaces a name the app filled in
+  // (or an empty one); a name the shopper typed is kept
+  const fillRememberedName = (barcode: string) => {
+    if (!store) return;
+    const found = names.recall({ barcode, store, readName: '' });
+    if (!found) return;
+    if (form.name.trim() !== '' && form.name !== autoName.current) return;
+    autoName.current = found.name;
+    setForm((prev) => ({ ...prev, name: found.name }));
+    setNotes((prev) => [NAME_FROM_MEMORY, ...prev.filter((n) => n !== NAME_FROM_LABEL && n !== NAME_FROM_MEMORY)]);
+  };
+
+  // The photo from a look-up; the name is left as it is
+  const fillFrom = (p: LookupProduct) => {
+    filledBy.current = { barcode: p.barcode, imageUrl: p.image_url };
     setForm((prev) => applyProduct(prev, p));
   };
 
-  const lookUpBarcode = async (text: string = form.barcodeText, currentName: string = form.name) => {
+  const lookUpBarcode = async (text: string = form.barcodeText) => {
     const p = await lookup.lookUp(text);
     if (!p) return;
     // A shop's own code is only a suggestion: nothing is filled in until "Use this"
     if (barcodeKind(p.barcode) === 'storeCode') return;
-    fillFrom(p, currentName);
+    fillFrom(p);
   };
 
   // "Use this" on a suggested product
   const acceptSuggestion = () => {
     if (lookup.status !== 'suggested' || !lookup.product) return;
-    const nameWasFilled = filledBy.current !== null && filledBy.current.name === form.name;
-    fillFrom(lookup.product, nameWasFilled ? '' : form.name);
+    fillFrom(lookup.product);
     lookup.accept();
   };
 
-  // A scanned barcode goes into the box and is looked up straight away.
-  // A name the last look-up filled in doesn't count as the shopper's own.
+  // A scanned barcode goes into the box: a name confirmed before for it is filled in,
+  // and it's looked up straight away for the photo
   const scanner = useBarcodeScanner((barcode) => {
-    const nameWasFilled = filledBy.current !== null && filledBy.current.name === form.name;
     setField('barcodeText', barcode);
-    lookUpBarcode(barcode, nameWasFilled ? '' : form.name);
+    fillRememberedName(barcode);
+    lookUpBarcode(barcode);
   });
 
-  // A photographed label fills the card; a barcode printed on it is looked up straight away
+  // A photographed label fills the card: a name confirmed before for this barcode or
+  // label, otherwise the name read from the label. A barcode printed on the label is
+  // looked up straight away, for the photo.
   const label = useLabelScanner(store, (scan: LabelScan, photoUri: string) => {
     resetCard();
     pendingScan.current = { scan, photoUri };
-    setForm(scan.form);
-    setNotes(scan.notes);
+    const remembered = store ? names.recall({ barcode: scan.barcode, store, readName: scan.readName }) : null;
+    if (remembered) {
+      autoName.current = remembered.name;
+      setForm({ ...scan.form, name: remembered.name });
+      setNotes([NAME_FROM_MEMORY, ...scan.notes.filter((n) => n !== NAME_FROM_LABEL)]);
+    } else {
+      autoName.current = scan.readName || null;
+      setForm(scan.form);
+      setNotes(scan.notes);
+    }
     setSource('scan');
     setReadText(scan.readText);
     setLastAdded(null);
     setEntering(true);
-    if (scan.barcode) lookUpBarcode(scan.barcode, '');
+    if (scan.barcode) lookUpBarcode(scan.barcode);
   });
 
   return {
@@ -179,7 +208,7 @@ export function useScanScreen() {
     lookupStatus: lookup.status,
     lookupMessage: lookupMessage(lookup.status),
     lookupTone: lookupTone(lookup.status),
-    lookUpBarcode: () => lookUpBarcode(),
+    lookUpBarcode: () => { fillRememberedName(form.barcodeText); lookUpBarcode(); },
     // A suggested product (shop's own code), shown with "Use this" / "Not this one"
     suggestion:
       lookup.status === 'suggested' && lookup.product
@@ -206,6 +235,9 @@ export function useScanScreen() {
       }
       addItem(item);
 
+      // Remember the name, so next time it's filled in as the shopper left it
+      names.remember({ barcode: item.barcode, store, readName: pendingScan.current?.scan.readName ?? '', name: item.product_name });
+
       // Save the scan with what was actually added: that's the right answer for testing
       const pending = pendingScan.current;
       if (source === 'scan' && pending) {
@@ -223,6 +255,7 @@ export function useScanScreen() {
           confirmed: { price: item.price, club_card_price: item.club_card_price, deal: dealValue(item.deal) },
           product_name: item.product_name,
           barcode: item.barcode,
+          read_name: pending.scan.readName,
           basket_line_id: item.id,
         }, pending.photoUri);
       }
