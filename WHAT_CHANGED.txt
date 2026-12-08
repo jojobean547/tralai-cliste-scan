@@ -1,44 +1,20 @@
-Photos filled in the background, and Open Pet Food Facts (8 Dec 2026)
+Check card: no Category section; Scan barcode above the barcode box (8 Dec 2026)
 
-Unzip into the project folder and replace files. 1 new file, 9 changed.
-Nothing to install. Send it to the phone with an update as before.
+Unzip into the project folder and replace the file. 1 file changed.
 
-WHAT IT DOES (nothing to tap)
-1. Added before the photo arrived: the look-up carries on after "Add to basket",
-   and the photo goes onto the basket line when it comes.
-2. The photo is remembered with the name: a product bought before gets its photo
-   back next time, even from a label without a barcode (like the name does).
-3. No signal at the time: basket lines with a barcode but no photo get another
-   try each time the Basket opens (once per line while the app is running).
-- A shop's own code is never filled in this way: it still needs "Use this" on
-  the card, as the same number can be another product elsewhere.
-- Look-ups now ask four open databases: Open Food Facts, Open Beauty Facts,
-  Open Products Facts, then Open Pet Food Facts.
-- The card and the background share one cache, and the same barcode is never
-  looked up twice at once.
+- components/ConfirmCard.tsx
+  Under "More":
+  - The Category section is gone. Items without a photo show the general basket
+    icon, as before when no category was picked.
+  - "Scan barcode" is now a full-size button above the barcode box, the usual
+    way. Below the box: "Or type the numbers under the barcode, then tap
+    Look up", with the Look up button under it.
+  - "More" now says "barcode, photo".
 
-NEW FILE
-- hooks/usePhotoFill.ts          the background photos (basket line, Basket retry)
+components/CategoryPicker.tsx is no longer used. It can stay for now (it does no
+harm), or be deleted.
 
-CHANGED FILES
-- lib/openFoodFacts.ts           fourth database: Open Pet Food Facts
-- services/productService.ts     comments for the fourth database
-- hooks/useProductLookup.ts      the look-up shared with the background (lookUpProduct)
-- lib/nameMemory.ts              photo kept with the name (rememberPhoto)
-- hooks/useNameMemory.ts         one shared copy for the whole app
-- hooks/useScanScreen.ts         remembered photo on the card; photo after Add
-- app/(tabs)/basket.tsx          missing photos tried again when the Basket opens
-- scripts/checkNameMemory.ts     checks for photos with names
-- scripts/checkOff.ts            check for the four databases
-
-CHECKED
-- Every scripts/check*.ts passes (not checkShelfBarcodes: internet only),
-  npx tsc --noEmit clean. Prices and names unchanged.
-
-TO TRY
-1. Scan a Dunnes label with a barcode and tap Add straight away: the photo turns
-   up on the basket line a moment later.
-2. Scan the same product again another day: name and photo come back.
+Checked: every scripts/check*.ts passes, npx tsc --noEmit clean.
 
 Commit message:
-  Photos filled in the background; Open Pet Food Facts as a fourth database
+  Check card: Category removed, Scan barcode above the barcode box

@@ -3,12 +3,11 @@
 // Used when something on a scanned label is unsure or missing, when the price is
 // typed in, and after "Change something" on the quick card (components/QuickCard.tsx).
 // The open parts come first; the rest are one-line summaries with "Change".
-// Barcode, category and what the camera read are folded under "More".
+// Barcode and what the camera read are folded under "More".
 // Add to basket and Cancel are in the bar at the bottom (components/AddBar.tsx).
 // The barcode look-up (Open Food Facts) and the camera scan are optional: their
 // buttons only show when the screen passes onLookUp and onScanBarcode.
 
-import { CategoryPicker } from '@/components/CategoryPicker';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { StoreBadge } from '@/components/ui/StoreBadge';
@@ -21,9 +20,9 @@ import { useState, type ReactNode } from 'react';
 import { Image, Keyboard, Pressable, Switch, Text, TextInput, View, type KeyboardTypeOptions } from 'react-native';
 
 // Everything on the card is a compact 40 high (text boxes, deal choices, the
-// − and + buttons, Scan and Look up), so less scrolling is needed. The − and +
+// − and + buttons, Look up), so less scrolling is needed. The − and +
 // buttons get an invisible margin (hitSlop) so the area you can tap stays the
-// full 56 high for older shoppers. "Add to basket" stays full size.
+// full 56 high for older shoppers. "Scan barcode" and "Add to basket" stay full size.
 const FIELD_HEIGHT = 40;
 const STEP_HEIGHT = FIELD_HEIGHT;
 const STEP_WIDTH = 48;
@@ -391,7 +390,7 @@ export function ConfirmCard(props: Props) {
         </View>
       </View>
 
-      {/* Barcode, category and what the camera read: rarely needed, folded away */}
+      {/* Barcode and what the camera read: rarely needed, folded away */}
       {!moreOpen && (
         <Pressable
           onPress={() => onOpen('more')}
@@ -400,12 +399,19 @@ export function ConfirmCard(props: Props) {
           style={{ minHeight: TouchTargets.minHeight, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}
         >
           <Text style={{ fontSize: typography.body, fontWeight: typography.semibold, color: colors.primaryGreen }}>More</Text>
-          <Text style={{ fontSize: typography.bodySmall, color: colors.textSecondary }}>barcode, photo, category</Text>
+          <Text style={{ fontSize: typography.bodySmall, color: colors.textSecondary }}>barcode, photo</Text>
         </Pressable>
       )}
 
       {moreOpen && (
         <>
+          {/* Scan first: the usual way. Typing the numbers in is the fallback. */}
+          {!!onScanBarcode && (
+            <Button variant="secondary" onPress={tapScan}>
+              Scan barcode
+            </Button>
+          )}
+
           <LabeledInput
             label="Barcode"
             value={form.barcodeText}
@@ -413,29 +419,16 @@ export function ConfirmCard(props: Props) {
             placeholder="13 digits under the barcode"
             keyboardType="number-pad"
             error={errors.barcode}
-            hint={
-              onScanBarcode
-                ? 'Scan the barcode on the pack, or type the numbers and tap Look up'
-                : onLookUp
-                  ? 'Type the numbers under the barcode, then tap Look up'
-                  : 'Scanning the barcode with the camera is coming in a later update'
-            }
+            hint={onLookUp ? 'Or type the numbers under the barcode, then tap Look up' : undefined}
           />
 
           {(!!onLookUp || !!onScanBarcode) && (
             <View style={{ gap: spacing.sm }}>
-              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                {!!onScanBarcode && (
-                  <Button variant="secondary" size="sm" onPress={tapScan} style={{ flex: 1 }}>
-                    Scan barcode
-                  </Button>
-                )}
-                {!!onLookUp && (
-                  <Button variant="secondary" size="sm" onPress={tapLookUp} loading={lookingUp} style={{ flex: 1 }}>
-                    Look up
-                  </Button>
-                )}
-              </View>
+              {!!onLookUp && (
+                <Button variant="secondary" size="sm" onPress={tapLookUp} loading={lookingUp}>
+                  Look up
+                </Button>
+              )}
 
               {!!cameraMessage && (
                 <Text accessibilityLiveRegion="polite" style={{ fontSize: typography.bodySmall, color: colors.textSecondary }}>
@@ -492,11 +485,6 @@ export function ConfirmCard(props: Props) {
               )}
             </View>
           )}
-
-          <View>
-            <Text style={label}>Category</Text>
-            <CategoryPicker value={form.category} onChange={(c) => onChange('category', c)} />
-          </View>
 
           {!!readText && (
             <View style={{ gap: spacing.sm }}>
