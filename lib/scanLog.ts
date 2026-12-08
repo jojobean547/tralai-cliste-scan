@@ -56,6 +56,9 @@ export type ScanRecord = {
   // The barcode from the label (saved from Dec 2026): what the stripes and the
   // printed digits each gave, and which one was used
   barcode_read?: { stripes: string[]; digits: string | null; used: 'stripes' | 'digits' | null };
+  // The big price read a second time (Dec 2026): the area and what was read.
+  // When it was used, its "€2.99" piece is already in ocr, so scoring replays it.
+  reread?: { box: { x: number; y: number; width: number; height: number }; text: string } | null;
   // The basket line it became (saved from Dec 2026), so moving the basket to
   // another store can correct the store here too
   basket_line_id?: string;

@@ -26,6 +26,7 @@ import { join } from 'node:path';
 import { extractFromOcr, type OcrPiece, type ParsedLabel } from '../lib/labelParser/extractFromOcr';
 import { mlKitToOcr, type MlText } from '../lib/labelParser/fromMlKit';
 import { PARSER_VERSION, parseLabel, type ParseResult, type PhotoFrame } from '../lib/labelParser/parseLabel';
+import { applyReread, type Reread } from '../lib/priceReread';
 import { readCsv } from './csv';
 import { fieldMatch } from './frozenScorer';
 
@@ -55,19 +56,22 @@ const paddleOcr: Record<string, OcrPiece[]> = JSON.parse(readFileSync(join(DATA,
 
 // ML Kit's reading of each photo, and the size of the photo it read (for the
 // photo-middle rule, as in the app)
-type MlReading = { frame: PhotoFrame; mlkit: MlText } | { error: string };
-function loadMlKit(): { ocr: Record<string, OcrPiece[]>; frames: Record<string, PhotoFrame> } {
+// reread: the big price read a second time, when the folder reader did that (Dec 2026)
+type MlReading = { frame: PhotoFrame; mlkit: MlText; reread?: Reread | null } | { error: string };
+function loadMlKit(): { ocr: Record<string, OcrPiece[]>; frames: Record<string, PhotoFrame>; rereads: Record<string, Reread> } {
   const photos: Record<string, MlReading> = JSON.parse(readFileSync(join(DATA, 'mlkit_ocr.json'), 'utf-8')).photos;
   const ocr: Record<string, OcrPiece[]> = {};
   const frames: Record<string, PhotoFrame> = {};
+  const rereads: Record<string, Reread> = {};
   for (const [name, r] of Object.entries(photos)) {
     if ('error' in r) continue; // scored as nothing read
     ocr[name] = mlKitToOcr(r.mlkit);
     frames[name] = r.frame;
+    if (r.reread) rereads[name] = r.reread;
   }
-  return { ocr, frames };
+  return { ocr, frames, rereads };
 }
-const { ocr, frames } = MLKIT ? loadMlKit() : { ocr: paddleOcr, frames: {} as Record<string, PhotoFrame> };
+const { ocr, frames, rereads } = MLKIT ? loadMlKit() : { ocr: paddleOcr, frames: {} as Record<string, PhotoFrame>, rereads: {} as Record<string, Reread> };
 const capstoneTruth = readCsv(join(DATA, 'ground_truth_capstone.csv')); // frozen, never edited
 const truth = readCsv(join(DATA, 'ground_truth.csv')).filter((r) => !(r.image_filename in EXCLUDED)); // app copy, see ground_truth_changes.md
 
@@ -85,7 +89,12 @@ function score(rows: Record<string, string>[], parse: (gt: Record<string, string
 }
 
 const baselineParse = (gt: Record<string, string>) => extractFromOcr(ocr[gt.image_filename] ?? []);
-const appParse = (gt: Record<string, string>) => parseLabel(ocr[gt.image_filename] ?? [], gt.store, frames[gt.image_filename]);
+// As in the app: the second reading of the big price, if there is one, may fill a missing price
+const appParse = (gt: Record<string, string>) => {
+  const frame = frames[gt.image_filename];
+  const { pieces } = applyReread(ocr[gt.image_filename] ?? [], gt.store, frame, rereads[gt.image_filename]);
+  return parseLabel(pieces, gt.store, frame);
+};
 
 const share = (rows: Scored[], key: string) => (rows.length ? rows.filter((r) => r.ok[key]).length / rows.length : NaN);
 const pct = (x: number) => (Number.isNaN(x) ? '  –  ' : `${(100 * x).toFixed(0).padStart(3)}%`);

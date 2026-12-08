@@ -15,6 +15,9 @@
 // the parser's, so later versions of lib/labelParser/fromMlKit.ts can be tried on it
 // without reading the photos again.
 //
+// When the big euro digit wasn't read, the price area is read a second time
+// (hooks/priceReread.ts) and saved as "reread", so scoreParser can use it too.
+//
 // The file is saved every few photos. If the reading stops (the screen turned off,
 // the app closed), picking the same folder again carries on from where it stopped.
 
@@ -23,14 +26,16 @@ import Constants from 'expo-constants';
 import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useCallback, useState } from 'react';
-import type { MlRect, MlText } from '../lib/labelParser/fromMlKit';
+import { mlKitToOcr, type MlRect, type MlText } from '../lib/labelParser/fromMlKit';
+import type { Reread } from '../lib/priceReread';
+import { rereadPrice } from './priceReread';
 import { READ_WIDTH } from './useLabelScanner';
 
 const OUTPUT = 'mlkit_ocr.json';
 const SAVE_EVERY = 10;
 const PHOTO = /\.(jpe?g|png)$/i;
 
-type PhotoReading = { frame: { width: number; height: number }; mlkit: MlText } | { error: string };
+type PhotoReading = { frame: { width: number; height: number }; mlkit: MlText; reread?: Reread | null } | { error: string };
 type Output = { app_version: string; read_width: number; photos: Record<string, PhotoReading & { path?: string }> };
 type Found = { photo: File; path: string };
 
@@ -87,7 +92,10 @@ async function readPhoto(photo: File): Promise<PhotoReading> {
   }
   const saved = await image.saveAsync({ compress: 0.9, format: SaveFormat.JPEG });
   const result = await recognizeText(saved.uri);
-  return { frame: { width: saved.width, height: saved.height }, mlkit: slim(result as MlText) };
+  const frame = { width: saved.width, height: saved.height };
+  const mlkit = slim(result as MlText);
+  const reread = await rereadPrice(saved.uri, mlKitToOcr(mlkit), frame);
+  return reread ? { frame, mlkit, reread } : { frame, mlkit };
 }
 
 export function usePhotoFolderReader() {

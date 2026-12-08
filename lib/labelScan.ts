@@ -18,6 +18,7 @@ import { findBarcodes } from './labelParser/findBarcode';
 import { labelName } from './labelParser/labelName';
 import { parseLabel, PARSER_VERSION, type PhotoFrame, type PriceBox } from './labelParser/parseLabel';
 import { toConfirmDraft } from './labelParser/toConfirmDraft';
+import { applyReread, type Reread } from './priceReread';
 import { dealValue, type Values } from './scanLog';
 
 export type LabelScan = {
@@ -26,6 +27,7 @@ export type LabelScan = {
   barcode: string | null;   // the product barcode printed on the label, if any
   readName: string;         // the product name read from the label ('' if none), already on the card
   barcodeRead: BarcodeRead; // what each way of reading the barcode found, saved for testing
+  reread: Reread | null;    // the big price read a second time (lib/priceReread.ts), if it was
   state: ScanStates;        // what was read cleanly, and what needs checking (lib/confirmView.ts)
   readText: string;         // everything that was read, one piece per line, for checking
   parserVersion: string;
@@ -55,8 +57,14 @@ export const NAME_FROM_LABEL = 'Name read from the label. Please check.';
 export const NAME_FROM_MEMORY = 'Name you used last time for this product.';
 
 // frame: the photo's width and height, so the price in the camera frame wins (parser 1.3.0)
+export const PRICE_REREAD = 'The big price was read a second time from the photo. Please check it.';
+
 // stripes: barcodes the phone's barcode reader found on the same photo
-export function scanToForm(pieces: OcrPiece[], store: string, frame?: PhotoFrame, stripes: StripeBarcode[] = []): LabelScan {
+// reread: the big price area read a second time (only fills a missing price)
+export function scanToForm(
+  firstPieces: OcrPiece[], store: string, frame?: PhotoFrame, stripes: StripeBarcode[] = [], reread: Reread | null = null,
+): LabelScan {
+  const { pieces, filled } = applyReread(firstPieces, store, frame, reread);
   const parsed = parseLabel(pieces, store, frame);
   const draft = toConfirmDraft(parsed, store);
   const fromStripes = chooseStripeBarcode(stripes, parsed.price_box);
@@ -72,6 +80,12 @@ export function scanToForm(pieces: OcrPiece[], store: string, frame?: PhotoFrame
   const readName = labelName(pieces, parsed.price_box, store);
   draft.product_name = readName;
 
+  // A price only the second reading found is never taken as read: the card asks
+  if (filled) {
+    draft.state.price = 'check';
+    draft.notes = [PRICE_REREAD, ...draft.notes.filter((n) => !/couldn't read the shelf price/i.test(n))];
+  }
+
   const notes =
     pieces.length === 0
       ? ["Couldn't read any text. Try again closer to the label, with good light, or type the price in."]
@@ -82,6 +96,7 @@ export function scanToForm(pieces: OcrPiece[], store: string, frame?: PhotoFrame
     barcode,
     readName,
     barcodeRead,
+    reread,
     state: draft.state,
     readText: pieces.map((p) => p[1]).join('\n'),
     parserVersion: PARSER_VERSION,

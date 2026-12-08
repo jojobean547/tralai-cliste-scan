@@ -22,9 +22,11 @@ import type { LookupProduct } from '../lib/openFoodFacts';
 import { dealValue, newScanId, SCAN_RECORD_VERSION } from '../lib/scanLog';
 import { cardSummary, planCard, planFromErrors, type CardField, type CardPlan } from '../lib/confirmView';
 import { NAME_FROM_LABEL, NAME_FROM_MEMORY } from '../lib/labelScan';
+import { findLastPrice, lastPriceText } from '../lib/lastPrice';
 import { applyProduct, lookupMessage, lookupTone, nameForCard } from '../lib/productLookup';
 import { useBarcodeScanner } from './useBarcodeScanner';
 import { useBasket } from './useBasket';
+import { useHistory } from './useHistory';
 import { useLabelScanner } from './useLabelScanner';
 import { useNameMemory } from './useNameMemory';
 import { usePhotoFill } from './usePhotoFill';
@@ -38,7 +40,8 @@ import { useTrip } from './useTrip';
 export type ScanStep = 'pickStore' | 'ready' | 'confirm';
 
 export function useScanScreen() {
-  const { addItem, itemCount, total } = useBasket();
+  const { addItem, itemCount, total, items: basketItems } = useBasket();
+  const { shops } = useHistory();
 
   const { store, loaded, setStore } = useTrip();
   const [picking, setPicking] = useState(false); // choosing a different store
@@ -217,12 +220,27 @@ export function useScanScreen() {
     notes,
     // The card's layout and wording
     cardPlan: plan,
+    // "Last time in Dunnes Stores: €2.99 (5 Dec)": only while the shelf price is open
+    // on the check card, and only when it isn't already that price
+    lastPrice: (() => {
+      if (!store || plan.mode !== 'check' || !plan.open.includes('price')) return null;
+      const now = new Date();
+      const pending = pendingScan.current?.scan;
+      const last = findLastPrice(shops, basketItems, {
+        store,
+        barcode: form.barcodeText || pending?.barcode || null,
+        names: [form.name, autoName.current ?? '', pending?.readName ?? ''].filter(Boolean),
+      }, now);
+      if (!last || Number(form.priceText.replace(',', '.')) === last.price) return null;
+      return { ...lastPriceText(last, store, now), price: last.price };
+    })(),
     summary: cardSummary(form, clubCard),
     openField: (f: CardField) => setPlan((p) => ({ ...p, open: p.open.includes(f) ? p.open : [...p.open, f] })),
     showFullCard: () => setPlan((p) => ({ ...p, mode: 'check' })),
     errors: (showErrors ? check.errors : {}) as FormErrors,
     setField,
     chooseDeal: (choice: DealChoice) => setForm((prev) => chooseDealRule(prev, choice)),
+    applyLastPrice: (price: number) => setForm((prev) => ({ ...prev, priceText: price.toFixed(2) })),
 
     lookupStatus: lookup.status,
     lookupMessage: lookupMessage(lookup.status),
@@ -283,6 +301,7 @@ export function useScanScreen() {
           barcode: item.barcode,
           read_name: pending.scan.readName,
           barcode_read: pending.scan.barcodeRead,
+          reread: pending.scan.reread,
           basket_line_id: item.id,
         }, pending.photoUri);
       }

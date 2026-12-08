@@ -6,6 +6,8 @@
 // shrinks it, reads it with ML Kit on the phone (no internet needed), and hands
 // back a filled-in confirm card. The same photo is also checked for barcode stripes
 // (the product's barcode printed on the label), which beat reading the tiny digits.
+// When the big euro digit wasn't read (Dunnes' giant "2" in "€2.99"), the price area
+// is read a second time (hooks/priceReread.ts).
 // What happens to what was read is in lib/labelScan.ts.
 // hooks/useScanScreen.ts uses this.
 
@@ -16,6 +18,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 import { mlKitToOcr } from '../lib/labelParser/fromMlKit';
+import { rereadPrice } from './priceReread';
 import { scanToForm, type LabelScan, type StripeBarcode } from '../lib/labelScan';
 import { cameraMessage, type CameraAccess } from '../lib/scanner';
 import type { LabelPhoto } from '../lib/cropBox';
@@ -87,7 +90,8 @@ export function useLabelScanner(store: string | null, onScanned: (scan: LabelSca
         frame = { width: saved.width, height: saved.height };
       }
       const result = await recognizeText(uri);
-      const scan = scanToForm(mlKitToOcr(result), store, frame, await readStripes(uri));
+      const pieces = mlKitToOcr(result);
+      const scan = scanToForm(pieces, store, frame, await readStripes(uri), await rereadPrice(uri, pieces, frame));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       latest.current(scan, uri);
     } catch {

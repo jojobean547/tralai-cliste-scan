@@ -1,32 +1,63 @@
-Quick card Scan barcode; no "More" on the full card; back to Scan after Add
-(8 Dec 2026)
+Big price read a second time; last price offered (8 Dec 2026)
 
-Unzip into the project folder and replace files. 7 files changed.
+Unzip into the project folder and replace files. 5 new files, 8 changed.
 Nothing to install. Send an update as before.
 
-WHAT IT DOES
-- Quick card: a full-size "Scan barcode" button, above "Change something".
-  The photo appears in place of the icon when it's found. After a scan, one line
-  says how the look-up went; a shop's own code shows the product with
-  "Use this / Not this one". Automatic look-ups (from the label) stay quiet.
-- Full card ("Change something", or when something needs checking): no "More"
-  section. Scan barcode, the barcode box and Look up are always shown, under
-  How many.
-- After "Add to basket": back to the Scan tab, with "✓ … added" and the big Scan
-  button, as before the rebuild. The camera no longer opens by itself.
+1. THE BIG PRICE READ A SECOND TIME
+- Dunnes' white labels print the euros as one giant digit ("€2.99" with a huge 2).
+  ML Kit often skips it or reads "()" (it reads lines of text, and a lone digit that
+  big doesn't look like one). The ".99" and "€" are read fine.
+- Now, when that happens, the app cuts out the price area (from the € to the
+  cents), shrinks it so the price is ordinary text size, and reads it again.
+  Two sizes are tried.
+- It can only FILL IN a missing price. It never changes a price already read (the
+  broccoli's €1.69, worked out from €3.38 per kg, stays). A price it fills in gets
+  the check card with "The big price was read a second time from the photo.
+  Please check it." - never the quick card.
+- It only happens on labels like these: on your 70 in-store scans, 7 labels (all
+  Dunnes giant-digit, plus one Aldi); on the 206 development labels, 5. If it reads
+  the digit, all of them come out right, including both oat drinks and Dunnes_014,
+  which are blank today. Whether ML Kit reads the shrunk digit can only be tested
+  on the phone.
+- Test-mode scans save the second reading (reread). Settings > Read a folder of
+  label photos does it too: put the oat drink and broccoli photos in a NEW folder
+  and read it; its mlkit_ocr.json then has a "reread" for each, and scoreParser
+  uses it.
+
+2. LAST PRICE OFFERED
+- When the shelf price is open on the check card (couldn't be read, or needs
+  checking), and you've bought the same product in the same store before:
+    "Last time in Dunnes Stores: €2.99 (5 Dec)"   [ Use €2.99 ]
+- Same product = same barcode, or the same name. Same store only, never another.
+- From prices you confirmed: the basket now, then History (newest first).
+- Never filled in by itself; hidden once the price box already says that price.
+
+NEW FILES
+- lib/priceReread.ts            which area to read again, and when to use it
+- hooks/priceReread.ts          cuts the area out and reads it again (phone)
+- lib/lastPrice.ts              finds the last price, and the wording
+- scripts/checkPriceReread.ts   checks (with the oat drink and broccoli readings)
+- scripts/checkLastPrice.ts     checks
 
 CHANGED FILES
-- components/QuickCard.tsx     Scan barcode button, look-up line, Use this
-- app/(tabs)/index.tsx         passes the barcode buttons to the quick card;
-                               the camera's "added" note removed
-- hooks/useScanScreen.ts       no camera after Add; look-up line only after a scan
-- components/ConfirmCard.tsx   barcode part always shown, "More" removed
-- components/LabelCamera.tsx   back to how it was (no "added" note, no Done)
-- lib/confirmView.ts           "more" and the camera note removed
-- scripts/checkConfirmView.ts  checks updated
+- hooks/useLabelScanner.ts      second reading after a label photo
+- hooks/usePhotoFolderReader.ts second reading saved for test folders
+- lib/labelScan.ts              uses the second reading; check card when it filled the price
+- lib/scanLog.ts                reread on saved scans
+- hooks/useScanScreen.ts        saves reread; the last price for the card
+- components/ConfirmCard.tsx    the last price box under the shelf price
+- app/(tabs)/index.tsx          passes the last price to the card
+- scripts/scoreParser.ts        uses a second reading when the folder has one
 
-CHECKED: every scripts/check*.ts passes, npx tsc --noEmit clean.
-Still 63 of 70 in-store scans get the quick card.
+CHECKED: every scripts/check*.ts passes, npx tsc --noEmit clean. Prices and names
+unchanged on the computer (scoreParser 202 right, scoreScans 67 of 70, scoreNames
+182 of 206): the second reading needs the phone.
+
+TO TRY
+1. Scan the Flahavan's oat drink in Dunnes: check card with €2.99 and the note,
+   or, if the digit still isn't read, no price as before.
+2. Add it at €2.99, finish the shop. Next time it can't be read: "Last time in
+   Dunnes Stores: €2.99 (date)" with "Use €2.99".
 
 Commit message:
-  Quick card Scan barcode; full card without More; back to Scan after Add
+  Big price read a second time when the euro digit is missed; last price offered

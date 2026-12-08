@@ -43,6 +43,9 @@ type Props = {
   onChange: <K extends keyof ConfirmForm>(key: K, value: ConfirmForm[K]) => void;
   onChooseDeal: (choice: DealChoice) => void;
   open: CardField[];             // which parts are open (lib/confirmView.ts)
+  // The last price paid here for this product (lib/lastPrice.ts), offered, never filled in
+  lastPrice?: { line: string; button: string } | null;
+  onUseLastPrice?: () => void;
   summary: CardSummary;          // the one-line summaries of the parts that aren't
   onOpen: (field: CardField) => void;
   lookupStatus?: LookupStatus;
@@ -111,6 +114,7 @@ function LabeledInput(p: LabeledInputProps) {
 export function ConfirmCard(props: Props) {
   const { colors, typography, spacing, radii } = useTheme();
   const { title, form, errors, notes, store, clubCardName, showClubPrice, onChange, onChooseDeal, open, summary, onOpen } = props;
+  const { lastPrice, onUseLastPrice } = props;
   const { lookupStatus = 'idle', lookupMessage, onLookUp, onScanBarcode, cameraMessage, onOpenSettings } = props;
   const lookingUp = lookupStatus === 'loading';
   const found = lookupStatus === 'found';
@@ -211,7 +215,14 @@ export function ConfirmCard(props: Props) {
             keyboardType="decimal-pad"
             error={errors.price}
           />
-
+          {!!lastPrice && (
+            <Card variant="gold" style={{ marginTop: spacing.sm }}>
+              <View style={{ gap: spacing.sm }}>
+                <Text style={{ fontSize: typography.body, color: colors.textPrimary }}>{lastPrice.line}</Text>
+                <Button variant="secondary" onPress={() => onUseLastPrice?.()}>{lastPrice.button}</Button>
+              </View>
+            </Card>
+          )}
         </>
     ),
     club: (

@@ -176,6 +176,8 @@ export default function ScanScreen() {
               open={scan.cardPlan.open}
               summary={scan.summary}
               onOpen={scan.openField}
+              lastPrice={scan.lastPrice}
+              onUseLastPrice={() => scan.lastPrice && scan.applyLastPrice(scan.lastPrice.price)}
               lookupStatus={scan.lookupStatus}
               lookupMessage={scan.lookupMessage}
               onLookUp={scan.lookUpBarcode}
